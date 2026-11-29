@@ -1,5 +1,5 @@
 // Puzzle Box service worker: cache-first, so the app opens with no network.
-const CACHE = "puzzlebox-v3";
+const CACHE = "puzzlebox-v4";
 const FILES = ["./", "./index.html"];
 
 self.addEventListener("install", e => {

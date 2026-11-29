@@ -46,7 +46,7 @@
   }
 
   registerGame({
-    id: "pipes", name: "Pipes", version: 2,
+    id: "pipes", name: "Pipes", version: 3,
     blurb: "Turn the tiles until every pipe joins one network.",
     sizes: [{ label: "4 × 4", p: "4x4" }, { label: "5 × 5", p: "5x5" }, { label: "6 × 6", p: "6x6" }, { label: "7 × 7", p: "7x7" }, { label: "9 × 9", p: "9x9" }],
     defaultSize: 1,
@@ -65,7 +65,7 @@
       let s = `<style>
         #svg .pf{stroke:${C.bg};transition:stroke .25s} #svg .pc{fill:${C.bg};transition:fill .25s}
         #svg .on .pf{stroke:${C.acc}} #svg .on .pc{fill:${C.acc}}
-        #svg .tl{transition:transform .16s cubic-bezier(.3,.7,.4,1);transform-box:view-box}
+        #svg .tl{transition:transform .16s cubic-bezier(.3,.7,.4,1);transform-box:fill-box;transform-origin:50% 50%}
         #svg.won .on .pf{stroke:#e6dc9a} #svg.won .on .pc{fill:#e6dc9a}
       </style><g transform="translate(10 10)">`;
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -74,7 +74,7 @@
       }
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const i = y * w + x, ox = x * CELL + 50, oy = y * CELL + 50;
-        s += `<g class="tl" id="t${i}" style="transform-origin:${ox + 10}px ${oy + 10}px"><g transform="translate(${ox} ${oy})">${shape(c.p.t[i], x === cx && y === cy)}</g></g>`;
+        s += `<g class="tl" id="t${i}"><g transform="translate(${ox} ${oy})"><rect x="-50" y="-50" width="100" height="100" fill="none"/>${shape(c.p.t[i], x === cx && y === cy)}</g></g>`;
       }
       svg.innerHTML = s + "</g>";
       c.tmp.els = c.p.t.map((_, i) => svg.querySelector("#t" + i));
