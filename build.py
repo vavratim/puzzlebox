@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw
 
 ROOT = "/home/claude/pb"
 OUT = sys.argv[1] if len(sys.argv) > 1 else f"{ROOT}/index.html"
-ORDER = ["core.js", "gen_custom.js", "g_pipes.js", "g_snap.js", "g_kings.js", "g_shikaku.js", "g_atoms.js", "g_flood.js", "g_mosaic.js", "g_tower.js"]
+ORDER = ["core.js", "gen_custom.js", "g_pipes.js", "g_snap.js", "g_kings.js", "g_shikaku.js", "g_atoms.js", "g_flood.js", "g_mosaic.js", "g_tower.js", "g_lightup.js", "g_tents.js", "g_galaxies.js", "g_unruly.js", "g_pattern.js"]
 
 def esc(t):
     return re.sub(r"</script", r"<\\/script", t, flags=re.I)
