@@ -40,7 +40,7 @@ man_uri = "data:application/manifest+json;base64," + base64.b64encode(json.dumps
 app = "\n".join(open(f"{ROOT}/src/{f}").read() for f in ORDER)
 pbgen = open("/home/claude/gen/pbgen.js").read()
 shell = open(f"{ROOT}/src/shell.html").read()
-html = (shell.replace("%%ICON%%", icon).replace("%%MANIFEST%%", man_uri)
+html = (shell.replace("%%ICON%%", icon).replace("%%MANIFEST%%", "manifest.json")
              .replace("%%PBGEN%%", esc(pbgen)).replace("%%APP%%", esc(app)))
 open(OUT, "w").write(html)
 open(f"{ROOT}/icon.png", "wb").write(base64.b64decode(icon.split(",")[1]))
