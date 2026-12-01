@@ -664,7 +664,7 @@ if (typeof module !== "undefined") module.exports = GenCustom;
     blurb: "Turn the tiles until every pipe joins one network.",
     sizes: ladder(SZ([5, 6, 7, 8, 9]), [["Easy", .35], ["Medium", .15], ["Hard", 0]], (n, g) => ({ p: `${n}x${n}`, giv: g })),
     tools: ["clear", "undo", "hint"],
-    help: `<p>Every tile must connect into a single network fed from the ringed source, with no open ends.</p><p><b>Tap</b> a tile to turn it clockwise. Connected pipes fill with gold.</p><p>The wand turns one tile into its correct position and locks it.</p>`,
+    help: `<p>Every tile must connect into a single network fed from the ringed source, with no open ends.</p><p><b>Tap</b> a tile to turn it clockwise. Connected pipes fill with gold.</p><p>Locked tiles sit on a lighter square with a small dot in the corner and cannot be turned. Easy and Medium levels start with some tiles locked in place, and the wand turns one tile to its correct position and locks it.</p>`,
     icon: `<svg viewBox="0 0 100 100"><g transform="translate(50 50) scale(.72)"><path d="M-50 0Q0 0 0 50" stroke="${OUT}" stroke-width="33" fill="none"/><path d="M-50 0Q0 0 0 50" stroke="${C.acc}" stroke-width="24" fill="none"/><path d="M0 0L60 0" stroke="${OUT}" stroke-width="33"/><circle cx="62" r="27.5" fill="${OUT}"/><path d="M0 0L60 0" stroke="${C.acc}" stroke-width="24"/><circle cx="62" r="23" fill="${C.acc}"/></g></svg>`,
     async generate(sz, seed) {
       const d = await tatham("net", sz.p, seed);
@@ -688,7 +688,7 @@ if (typeof module !== "undefined") module.exports = GenCustom;
       </style><g transform="translate(10 10)">`;
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const i = y * w + x;
-        s += `<rect class="lk" data-i="${i}" x="${x * CELL + 4}" y="${y * CELL + 4}" width="${CELL - 8}" height="${CELL - 8}" rx="16" fill="#1c2028" opacity="0"/>`;
+        s += `<g class="lk" opacity="0"><rect x="${x * CELL + 4}" y="${y * CELL + 4}" width="${CELL - 8}" height="${CELL - 8}" rx="16" fill="#252b35" stroke="#343b47" stroke-width="2.5"/><circle cx="${x * CELL + 17}" cy="${y * CELL + 17}" r="4.5" fill="#5d6573"/></g>`;
       }
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const i = y * w + x, ox = x * CELL + 50, oy = y * CELL + 50;
@@ -704,7 +704,7 @@ if (typeof module !== "undefined") module.exports = GenCustom;
       c.tmp.els.forEach((el, i) => {
         el.style.transform = `rotate(${c.s.r[i] * 90}deg)`;
         el.classList.toggle("on", !!on[i]);
-        c.tmp.lks[i].setAttribute("opacity", c.s.lock[i] && !c.solved ? .6 : 0);
+        c.tmp.lks[i].setAttribute("opacity", c.s.lock[i] && !c.solved ? 1 : 0);
       });
       svg.classList.toggle("won", !!c.solved);
     },
