@@ -46,19 +46,23 @@
   }
 
   registerGame({
-    id: "pipes", name: "Pipes", version: 3,
+    id: "pipes", name: "Pipes", version: 4,
     blurb: "Turn the tiles until every pipe joins one network.",
-    sizes: [{ label: "4 × 4", p: "4x4" }, { label: "5 × 5", p: "5x5" }, { label: "6 × 6", p: "6x6" }, { label: "7 × 7", p: "7x7" }, { label: "9 × 9", p: "9x9" }],
-    defaultSize: 1,
+    sizes: ladder(SZ([5, 6, 7, 8, 9]), [["Easy", .35], ["Medium", .15], ["Hard", 0]], (n, g) => ({ p: `${n}x${n}`, giv: g })),
     tools: ["clear", "undo", "hint"],
     help: `<p>Every tile must connect into a single network fed from the ringed source, with no open ends.</p><p><b>Tap</b> a tile to turn it clockwise. Connected pipes fill with gold.</p><p>The wand turns one tile into its correct position and locks it.</p>`,
     icon: `<svg viewBox="0 0 100 100"><g transform="translate(50 50) scale(.72)"><path d="M-50 0Q0 0 0 50" stroke="${OUT}" stroke-width="33" fill="none"/><path d="M-50 0Q0 0 0 50" stroke="${C.acc}" stroke-width="24" fill="none"/><path d="M0 0L60 0" stroke="${OUT}" stroke-width="33"/><circle cx="62" r="27.5" fill="${OUT}"/><path d="M0 0L60 0" stroke="${C.acc}" stroke-width="24"/><circle cx="62" r="23" fill="${C.acc}"/></g></svg>`,
     async generate(sz, seed) {
       const d = await tatham("net", sz.p, seed);
       const hex = s => [...s].map(ch => parseInt(ch, 16));
-      return { w: d.w, h: d.h, cx: d.w >> 1, cy: d.h >> 1, t: hex(d.t), s: hex(d.s) };
+      const t = hex(d.t), s = hex(d.s);
+      return { w: d.w, h: d.h, cx: d.w >> 1, cy: d.h >> 1, t, s, giv: pickGivens(t.length, sz.giv, seed) };
     },
-    init(p) { return { r: p.t.map(() => 0), lock: p.t.map(() => 0) }; },
+    init(p) {
+      const r = p.t.map(() => 0), lock = p.t.map(() => 0);
+      for (const i of p.giv || []) { let k = 0; while (rotN(p.t[i], k) !== p.s[i] && k < 4) k++; r[i] = k; lock[i] = 1; }
+      return { r, lock };
+    },
     viewBox(c) { return [c.p.w * CELL + 20, c.p.h * CELL + 20]; },
     mount(c, svg) {
       const { w, h, cx, cy } = c.p;

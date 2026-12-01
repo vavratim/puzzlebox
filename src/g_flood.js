@@ -12,10 +12,9 @@
   const regionSize = (g, w, h) => region(g, w, h).reduce((a, b) => a + b, 0);
 
   registerGame({
-    id: "flood", name: "Flood", version: 2,
+    id: "flood", name: "Flood", version: 3,
     blurb: "Flood the board with one colour, within the move limit.",
-    sizes: [{ label: "Small · 3 colours", p: "8x11c3m1" }, { label: "Medium · 4 colours", p: "10x14c4m2" }, { label: "Large · 5 colours", p: "12x16c5m2" }, { label: "Huge · 6 colours", p: "14x18c6m3" }],
-    defaultSize: 1,
+    sizes: ladder([["Small", "8x11"], ["Medium", "10x14"], ["Large", "12x16"], ["Huge", "14x18"]], [["Easy", "c3m4"], ["Medium", "c4m2"], ["Hard", "c5m1"], ["Expert", "c6m0"]], (s, t) => ({ p: s + t })),
     tools: ["restart", "hint"],
     help: `<p>The flood starts in the top-left corner. Pick a colour to grow it into every touching cell of that colour.</p><p>Turn the whole board one colour before you run out of moves. <b>Tap</b> a swatch, or tap any cell to use its colour.</p>`,
     icon: `<svg viewBox="0 0 100 100"><defs><clipPath id="fc"><rect x="12" y="12" width="76" height="76" rx="12"/></clipPath></defs><g clip-path="url(#fc)"><rect x="12" y="12" width="76" height="76" fill="${PAL[0]}"/><path d="M50 12h38v34H70v20H50z" fill="${PAL[1]}"/><path d="M30 46h40v26H48v16H30z" fill="${PAL[2]}"/></g></svg>`,

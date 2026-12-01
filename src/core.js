@@ -24,6 +24,13 @@ const store = {
 };
 
 const GAMES = [];
+const WINS_TO_ADVANCE = 3;
+/* Level ladders: each size runs through its tiers (easy -> hard) before the next size starts. */
+function ladder(sizes, tiers, mk) { const out = []; for (const s of sizes) for (const t of tiers) out.push(Object.assign({ label: `${s[0]} · ${t[0]}` }, mk(s[1], t[1]))); return out; }
+const SZ = ns => ns.map(n => [`${n} × ${n}`, n]);
+const TIER3 = [["Easy", 0], ["Medium", 1], ["Hard", 2]];
+function pickGivens(n, frac, seed) { if (!frac) return []; const r = makeRng(seed + "|giv"); return r.shuffle([...Array(n).keys()]).slice(0, Math.max(1, Math.round(n * frac))); }
+const prog = { get: id => store.get("pb2prog:" + id, { top: 0, wins: 0 }), set: (id, v) => store.set("pb2prog:" + id, v) };
 function registerGame(g) { GAMES.push(g); }
 
 /* Icons */
@@ -49,7 +56,8 @@ const App = {
     const grid = $("#games");
     grid.innerHTML = GAMES.map(g => {
       const sv = store.get("pb2:" + g.id);
-      const tag = sv && !sv.solved ? "Resume" : "";
+      const pr = prog.get(g.id), lv = `Level ${pr.top + 1}`;
+      const tag = sv && !sv.solved && sv.v === g.version ? `${lv} · Resume` : pr.top || pr.wins ? lv : "";
       return `<button class="gtile" data-id="${g.id}"><div class="gicon">${g.icon}</div><div class="gname">${g.name}</div><div class="gblurb">${g.blurb}</div>${tag ? `<div class="gtag">${tag}</div>` : ""}</button>`;
     }).join("");
   },
@@ -66,7 +74,7 @@ const App = {
     if (sv && sv.puzzle && sv.v === g.version) {
       this.ctx = this.makeCtx(g, sv.size, sv.n, sv.puzzle, sv.play, sv.hist || [], sv.elapsed || 0, sv.solved, sv.hints || 0);
     } else {
-      await this.newPuzzle(store.get("pb2size:" + id, g.defaultSize || 0));
+      await this.newPuzzle(Math.min(store.get("pb2size:" + id, prog.get(id).top), prog.get(id).top));
       return;
     }
     this.mount();
@@ -78,7 +86,7 @@ const App = {
     const n = store.get(nKey, 0) + 1;
     store.set(nKey, n);
     store.set("pb2size:" + g.id, size);
-    $("#title").textContent = `${g.name} #${n}`;
+    $("#title").textContent = g.name;
     $("#board").innerHTML = '<div class="loading">Generating…</div>';
     await new Promise(r => setTimeout(r, 30));
     const seed = `${g.id}|${size}|${n}|${Date.now() % 100000}`;
@@ -99,12 +107,13 @@ const App = {
   },
 
   mount() {
-    const { g, n } = this.ctx;
-    $("#title").textContent = `${g.name} #${n}`;
+    const { g } = this.ctx;
+    $("#title").textContent = g.name;
+    this.levels();
     const tools = g.tools || ["clear", "undo", "hint"];
     $("#tools").innerHTML = tools.map(t => `<button class="tool" data-tool="${t}" aria-label="${t}">${svgIcon(t)}</button>`).join("");
     $("#helptext").innerHTML = g.help;
-    $("#sizes").innerHTML = g.sizes.map((s, i) => `<button class="row size${i === this.ctx.size ? " sel" : ""}" data-size="${i}"><span class="tick">✓</span>${s.label}</button>`).join("");
+
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.id = "svg";
     $("#board").innerHTML = "";
@@ -116,6 +125,29 @@ const App = {
     this.startTimer();
     if (!store.get("pb2seen:" + g.id)) { store.set("pb2seen:" + g.id, 1); this.sheet("help"); }
     if (this.ctx.solved) this.showWin(true);
+  },
+
+  levels() {
+    const { g, size } = this.ctx, pr = prog.get(g.id), L = g.sizes.length;
+    const dots = size === pr.top && !(pr.top === L - 1 && pr.wins >= WINS_TO_ADVANCE)
+      ? ` · <span class="dots">${[...Array(WINS_TO_ADVANCE)].map((_, k) => `<i class="${k < pr.wins ? "on" : ""}"></i>`).join("")}</span>`
+      : size < pr.top ? " · replay" : " · mastered";
+    $("#sub").innerHTML = `Level ${size + 1} of ${L} · ${g.sizes[size].label}${dots}`;
+    $("#sizes").innerHTML = g.sizes.map((s, i) => i <= pr.top
+      ? `<button class="row size${i === size ? " sel" : ""}" data-size="${i}"><span class="tick">✓</span><span class="lvn">${i + 1}</span>${s.label}</button>`
+      : `<div class="row locked"><span class="tick"></span><span class="lvn">${i + 1}</span>${s.label}<span class="lk">Locked</span></div>`).join("");
+  },
+
+  recordWin(c) {
+    const pr = prog.get(c.g.id), L = c.g.sizes.length;
+    c.levelUp = false; c.counted = false;
+    if (c.hints === 0 && c.size === pr.top) {
+      c.counted = true;
+      pr.wins++;
+      if (pr.wins >= WINS_TO_ADVANCE && pr.top < L - 1) { pr.top++; pr.wins = 0; c.levelUp = true; }
+      else if (pr.wins > WINS_TO_ADVANCE) pr.wins = WINS_TO_ADVANCE;
+      prog.set(c.g.id, pr);
+    }
   },
 
   layout() {
@@ -143,6 +175,8 @@ const App = {
     const ctx = this.ctx;
     if (!ctx.solved && ctx.g.solved(ctx)) {
       ctx.solved = true;
+      this.recordWin(ctx);
+      this.levels();
       this.render();
       this.save();
       if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
@@ -174,10 +208,19 @@ const App = {
   fmt(s) { const m = Math.floor(s / 60); return `${m}:${String(s % 60).padStart(2, "0")}`; },
   showWin(quiet) {
     const c = this.ctx;
-    $("#ovtitle").textContent = "Solved";
-    $("#ovtext").textContent = `${c.g.name} #${c.n} · ${this.fmt(c.elapsed)}${c.hints >= 99 ? " · solution shown" : c.hints ? ` · ${c.hints} hint${c.hints > 1 ? "s" : ""}` : ""}`;
-    $("#ovmain").textContent = "Next puzzle";
-    $("#ovmain").onclick = () => { $("#overlay").classList.remove("open"); this.newPuzzle(c.size); };
+    const pr = prog.get(c.g.id), L = c.g.sizes.length;
+    const how = c.hints >= 99 ? "solution shown" : c.hints ? `${c.hints} hint${c.hints > 1 ? "s" : ""}` : "";
+    let note;
+    if (c.levelUp) note = `Level ${pr.top + 1} unlocked: ${c.g.sizes[pr.top].label}`;
+    else if (c.hints && c.size === pr.top) note = `${how} · solve without hints to count toward the next level`;
+    else if (c.counted && pr.top === L - 1 && pr.wins >= WINS_TO_ADVANCE) note = `${this.fmt(c.elapsed)} · top level mastered`;
+    else if (c.counted) note = `${this.fmt(c.elapsed)} · ${WINS_TO_ADVANCE - pr.wins} more to level ${pr.top + 2}`;
+    else note = `${this.fmt(c.elapsed)}${how ? " · " + how : ""}`;
+    $("#ovtitle").textContent = c.levelUp ? "Level up" : "Solved";
+    $("#ovtext").textContent = note;
+    const nextSize = c.levelUp ? pr.top : c.size;
+    $("#ovmain").textContent = c.levelUp ? "Next level" : "Next puzzle";
+    $("#ovmain").onclick = () => { $("#overlay").classList.remove("open"); this.newPuzzle(nextSize); };
     $("#overlay").classList.add("open");
     if (quiet) $("#overlay").classList.add("open");
   },
@@ -231,7 +274,7 @@ const App = {
 
   init() {
     document.addEventListener("click", e => {
-      const t = e.target.closest("[data-id],[data-tool],[data-size],#back,#helpbtn,#gear,#newbtn,#solvebtn,#sheet,[data-close],#ovclose");
+      const t = e.target.closest("[data-id],[data-tool],[data-size],#back,#helpbtn,#gear,#newbtn,#solvebtn,#resetbtn,#sheet,[data-close],#ovclose");
       if (!t) return;
       if (t.dataset.id) { history.pushState({ g: t.dataset.id }, ""); this.open(t.dataset.id); return; }
       if (t.dataset.tool) { this.tool(t.dataset.tool); return; }
@@ -241,6 +284,7 @@ const App = {
       if (t.id === "gear") { this.sheet("set"); return; }
       if (t.id === "newbtn") { $("#sheet").classList.remove("open"); this.newPuzzle(this.ctx.size); return; }
       if (t.id === "solvebtn") { $("#sheet").classList.remove("open"); const c = this.ctx; if (c && !c.solved) { c.snap(); let k = 0; while (!c.solved && c.g.hint(c) && k++ < 2000) { if (c.g.solved(c)) break; } c.hints = 99; this.changed(); } return; }
+      if (t.id === "resetbtn") { const g = this.ctx.g; prog.set(g.id, { top: 0, wins: 0 }); $("#sheet").classList.remove("open"); this.newPuzzle(0); return; }
       if (t.id === "ovclose") { $("#overlay").classList.remove("open"); return; }
       if (t.id === "sheet" && e.target === t || t.hasAttribute("data-close")) { $("#sheet").classList.remove("open"); return; }
     });

@@ -9,10 +9,9 @@
     return [ex, near];
   }
   registerGame({
-    id: "tower", name: "Tower", version: 2,
+    id: "tower", name: "Tower", version: 3,
     blurb: "Crack the hidden colour code.",
-    sizes: [{ label: "3 pegs · 5 colours", pegs: 3, k: 5, rows: 8, dup: false }, { label: "4 pegs · 6 colours", pegs: 4, k: 6, rows: 10, dup: false }, { label: "4 pegs · 6 colours · repeats", pegs: 4, k: 6, rows: 10, dup: true }, { label: "5 pegs · 7 colours · repeats", pegs: 5, k: 7, rows: 12, dup: true }],
-    defaultSize: 1,
+    sizes: [{ label: "3 pegs · 5 colours", pegs: 3, k: 5, rows: 8, dup: false }, { label: "4 pegs · 5 colours", pegs: 4, k: 5, rows: 10, dup: false }, { label: "4 pegs · 6 colours", pegs: 4, k: 6, rows: 10, dup: false }, { label: "4 pegs · 6 colours · repeats", pegs: 4, k: 6, rows: 10, dup: true }, { label: "5 pegs · 6 colours · repeats", pegs: 5, k: 6, rows: 12, dup: true }, { label: "5 pegs · 7 colours · repeats", pegs: 5, k: 7, rows: 12, dup: true }],
     tools: ["hint"],
     help: `<p>Guess the hidden code. After each guess you get feedback:</p><p><b>●</b> right colour in the right place<br><b>○</b> right colour in the wrong place</p><p>Tap the colours at the bottom to fill the next slot, tap a slot to empty it, then tap <b>Check</b>.</p>`,
     icon: `<svg viewBox="0 0 100 100"><g stroke="#cbbfb3" stroke-width="3"><path d="M18 30H82M18 52H82M18 74H82"/></g><circle cx="38" cy="18" r="9" fill="${PAL[0]}"/><circle cx="62" cy="18" r="9" fill="${PAL[1]}"/><circle cx="38" cy="41" r="8" fill="#454b56"/><circle cx="62" cy="41" r="8" fill="#454b56"/><circle cx="38" cy="63" r="8" fill="#454b56"/><circle cx="62" cy="63" r="8" fill="#454b56"/><circle cx="38" cy="86" r="9" fill="${PAL[0]}"/><circle cx="62" cy="86" r="9" fill="${PAL[1]}"/></svg>`,

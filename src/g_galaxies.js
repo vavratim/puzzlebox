@@ -23,10 +23,9 @@
   const core = (p, k) => { const [dx, dy] = p.dots[k], xs = dx % 2 ? [(dx - 1) / 2] : [dx / 2 - 1, dx / 2], ys = dy % 2 ? [(dy - 1) / 2] : [dy / 2 - 1, dy / 2], out = []; for (const x of xs) for (const y of ys) if (x >= 0 && y >= 0 && x < p.w && y < p.h) out.push(y * p.w + x); return out; };
 
   registerGame({
-    id: "galaxies", name: "Galaxies", version: 1,
+    id: "galaxies", name: "Galaxies", version: 2,
     blurb: "Carve symmetric galaxies around every star.",
-    sizes: [{ label: "5 × 5", p: "5x5dn" }, { label: "7 × 7", p: "7x7dn" }, { label: "9 × 9 · hard", p: "9x9du" }],
-    defaultSize: 1,
+    sizes: ladder(SZ([5, 6, 7, 8, 9]), [["Easy", "n"], ["Hard", "u"]], (n, d) => ({ p: `${n}x${n}d${d}` })),
     help: `<p>Divide the grid into galaxies. Each galaxy has exactly one star, and it looks the same when spun 180° around that star.</p><p><b>Drag</b> out from a star to paint its galaxy. The mirror cell fills in for you. <b>Tap</b> a painted cell to clear it.</p>`,
     icon: `<svg viewBox="0 0 100 100"><defs><clipPath id="gc"><rect x="12" y="12" width="76" height="76" rx="12"/></clipPath></defs><g clip-path="url(#gc)"><rect x="12" y="12" width="76" height="76" fill="${PAL[0]}"/><path d="M50 12h38v50H50z" fill="${PAL[1]}"/><path d="M12 62h76v26H12z" fill="${PAL[2]}"/></g><path d="M50 12v50M12 62h76" stroke="#161a21" stroke-width="4"/><g fill="${C.ink}" stroke="#161a21" stroke-width="3"><circle cx="31" cy="37" r="6"/><circle cx="69" cy="37" r="6"/><circle cx="50" cy="75" r="6"/></g></svg>`,
     async generate(sz, seed) { const d = await tatham("galaxies", sz.p, seed); return { w: d.w, h: d.h, dots: d.dots, s: solRegions(d) }; },

@@ -13,10 +13,9 @@
     return { lit, clash, clue };
   }
   registerGame({
-    id: "lightup", name: "Light Up", version: 1,
+    id: "lightup", name: "Light Up", version: 2,
     blurb: "Place bulbs until every white cell glows.",
-    sizes: [{ label: "7 × 7 · easy", p: "7x7b20s4d0" }, { label: "10 × 10 · tricky", p: "10x10b20s4d1" }, { label: "12 × 12 · hard", p: "12x12b20s4d2" }],
-    defaultSize: 0,
+    sizes: ladder(SZ([6, 7, 8, 10, 12]), TIER3, (n, d) => ({ p: `${n}x${n}b20s4d${d}` })),
     help: `<p>Place bulbs so every open cell is lit. A bulb lights its whole row and column until a wall blocks it.</p><p>Bulbs can't shine on each other, and a numbered wall must touch exactly that many bulbs (above, below, left and right).</p><p><b>Tap</b> to cycle bulb → no-bulb mark → empty.</p>`,
     icon: `<svg viewBox="0 0 100 100"><defs><radialGradient id="lg"><stop offset="0" stop-color="#fff6c4"/><stop offset=".5" stop-color="#f0d779"/><stop offset="1" stop-color="#d8b955"/></radialGradient></defs><rect x="12" y="12" width="76" height="76" rx="12" fill="${C.tile}"/><rect x="12" y="38" width="76" height="24" fill="#4c4630"/><rect x="38" y="12" width="24" height="76" fill="#4c4630"/><rect x="64" y="64" width="24" height="24" rx="6" fill="#0d1014"/><text x="76" y="77" font-size="15" font-weight="800" fill="${C.ink}" text-anchor="middle" dominant-baseline="central" font-family="ui-rounded,system-ui">1</text><circle cx="50" cy="50" r="13" fill="url(#lg)"/></svg>`,
     async generate(sz, seed) { const d = await tatham("lightup", sz.p, seed); return { w: d.w, h: d.h, g: d.g, s: [...d.s].map(Number) }; },

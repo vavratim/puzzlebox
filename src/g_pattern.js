@@ -14,14 +14,13 @@
     return eq(want.length ? want : [], got.length ? got : (want.length === 1 && want[0] === 0 ? [0] : []));
   }
   registerGame({
-    id: "pattern", name: "Pattern", version: 1,
+    id: "pattern", name: "Pattern", version: 2,
     blurb: "Paint the hidden picture from the number clues.",
-    sizes: [{ label: "5 × 5", p: "5x5" }, { label: "8 × 8", p: "8x8" }, { label: "10 × 10", p: "10x10" }, { label: "12 × 12", p: "12x12" }],
-    defaultSize: 1,
+    sizes: ladder(SZ([5, 6, 7, 8, 10, 12]), [["Easy", .2], ["Medium", .08], ["Hard", 0]], (n, g) => ({ p: `${n}x${n}`, giv: g })),
     help: `<p>The numbers beside each row and above each column give the lengths of its filled runs, in order, with at least one gap between them.</p><p><b>Tap</b> to fill, tap again to cross out, again to clear. <b>Drag</b> to paint a line of cells. Clues dim when their line is right.</p>`,
     icon: `<svg viewBox="0 0 100 100">${[[1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [1, 2]].map(([x, y]) => `<rect x="${34 + x * 18}" y="${34 + y * 18}" width="16" height="16" rx="4" fill="${FILL}"/>`).join("")}<g font-size="12" font-weight="800" fill="${C.mut}" text-anchor="middle" font-family="ui-rounded,system-ui"><text x="43" y="27">1</text><text x="61" y="27">3</text><text x="79" y="27">1</text><text x="22" y="46">2</text><text x="22" y="64">3</text><text x="22" y="82">1</text></g></svg>`,
-    async generate(sz, seed) { const d = await tatham("pattern", sz.p, seed); return { w: d.w, h: d.h, clues: d.clues, s: [...d.s].map(Number) }; },
-    init(p) { return { v: new Array(p.w * p.h).fill(0) }; },
+    async generate(sz, seed) { const d = await tatham("pattern", sz.p, seed); return { w: d.w, h: d.h, clues: d.clues, s: [...d.s].map(Number), giv: pickGivens(d.w * d.h, sz.giv, seed) }; },
+    init(p) { const v = new Array(p.w * p.h).fill(0); for (const i of p.giv || []) v[i] = p.s[i] ? 1 : 2; return { v }; },
     viewBox(c) { const g = geo(c.p); return [g.left + c.p.w * CELL + 10, g.top + c.p.h * CELL + 10]; },
     draw(c) {
       const { w, h, clues } = c.p, g = geo(c.p), S2 = CELL - 2 * G, sel = c.tmp.paint;
@@ -42,7 +41,7 @@
     },
     status(c) { let k = 0; for (let i = 0; i < c.p.w + c.p.h; i++) if (!lineDone(c, i)) k++; return k ? `${k} lines to go` : ""; },
     cell(c, x, y) { const g = geo(c.p), cx = Math.floor((x - g.left) / CELL), cy = Math.floor((y - g.top) / CELL); return cx < 0 || cy < 0 || cx >= c.p.w || cy >= c.p.h ? -1 : cy * c.p.w + cx; },
-    down(c, x, y) { const i = this.cell(c, x, y); if (i < 0) return; c.snap(); const val = (c.s.v[i] + 1) % 3; c.tmp.paint = { val, from: c.s.v[i], i0: i, axis: null, seen: new Set([i]) }; c.s.v[i] = val; c.render(); },
+    down(c, x, y) { const i = this.cell(c, x, y); if (i < 0 || (c.p.giv || []).includes(i)) return; c.snap(); const val = (c.s.v[i] + 1) % 3; c.tmp.paint = { val, from: c.s.v[i], i0: i, axis: null, seen: new Set([i]) }; c.s.v[i] = val; c.render(); },
     move(c, x, y) {
       const p = c.tmp.paint; if (!p) return; const i = this.cell(c, x, y); if (i < 0 || p.seen.has(i)) return;
       const w = c.p.w, x0 = p.i0 % w, y0 = (p.i0 / w) | 0, xi = i % w, yi = (i / w) | 0;
@@ -50,7 +49,7 @@
       const tx = p.axis === "x" ? xi : x0, ty = p.axis === "x" ? y0 : yi;
       // fill straight line from start to current
       const sx = Math.sign(tx - x0), sy = Math.sign(ty - y0); let cx = x0, cy = y0;
-      while (cx !== tx || cy !== ty) { cx += sx; cy += sy; const j = cy * w + cx; if (!p.seen.has(j) && c.s.v[j] === p.from) { c.s.v[j] = p.val; } p.seen.add(j); }
+      while (cx !== tx || cy !== ty) { cx += sx; cy += sy; const j = cy * w + cx; if (!p.seen.has(j) && c.s.v[j] === p.from && !(c.p.giv || []).includes(j)) { c.s.v[j] = p.val; } p.seen.add(j); }
       c.render();
     },
     up(c) { if (c.tmp.paint) { c.tmp.paint = null; c.changed(); } },

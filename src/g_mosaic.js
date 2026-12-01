@@ -10,14 +10,13 @@
     return "open";
   }
   registerGame({
-    id: "mosaic", name: "Mosaic", version: 2,
+    id: "mosaic", name: "Mosaic", version: 3,
     blurb: "Fill cells so each clue counts its 3×3 block.",
-    sizes: [{ label: "6 × 6", p: "6x6" }, { label: "8 × 8", p: "8x8" }, { label: "10 × 10", p: "10x10" }, { label: "12 × 12", p: "12x12" }],
-    defaultSize: 1,
+    sizes: ladder(SZ([6, 7, 8, 10, 12]), [["Easy", .25], ["Medium", .1], ["Hard", 0]], (n, g) => ({ p: `${n}x${n}`, giv: g })),
     help: `<p>Each number says how many cells are filled in the 3×3 block around it, itself included.</p><p><b>Tap</b> to fill, tap again to mark empty, again to clear. <b>Drag</b> to paint several cells. Clues dim once they're satisfied.</p>`,
     icon: `<svg viewBox="0 0 100 100">${[[0, 0, 1], [1, 0, 0], [2, 0, 1], [0, 1, 0], [1, 1, 1], [2, 1, 0], [0, 2, 1], [1, 2, 0], [2, 2, 1]].map(([x, y, f]) => `<rect x="${12 + x * 26}" y="${12 + y * 26}" width="24" height="24" rx="6" fill="${f ? FILL : C.tile}"/>`).join("")}<text x="50" y="51" font-size="16" font-weight="800" fill="${C.bg}" text-anchor="middle" dominant-baseline="central" font-family="ui-rounded,system-ui">5</text></svg>`,
-    async generate(sz, seed) { const d = await tatham("mosaic", sz.p, seed); return { w: d.w, h: d.h, c: d.c, s: [...d.s].map(Number) }; },
-    init(p) { return { v: p.c.map(() => 0) }; },
+    async generate(sz, seed) { const d = await tatham("mosaic", sz.p, seed); return { w: d.w, h: d.h, c: d.c, s: [...d.s].map(Number), giv: pickGivens(d.w * d.h, sz.giv, seed) }; },
+    init(p) { const v = p.c.map(() => 0); for (const i of p.giv || []) v[i] = p.s[i] ? 1 : 2; return { v }; },
     viewBox(c) { return [c.p.w * CELL + PAD * 2, c.p.h * CELL + PAD * 2]; },
     draw(c) {
       const { w, h } = c.p;
@@ -42,7 +41,7 @@
     status(c) { let k = 0; c.p.c.forEach((n, i) => { if (n >= 0 && clueState(c, i) !== "done") k++; }); return k ? `${k} clues open` : ""; },
     cell(c, x, y) { const cx = Math.floor((x - PAD) / CELL), cy = Math.floor((y - PAD) / CELL); return cx < 0 || cy < 0 || cx >= c.p.w || cy >= c.p.h ? -1 : cy * c.p.w + cx; },
     down(c, x, y) {
-      const i = this.cell(c, x, y); if (i < 0) return;
+      const i = this.cell(c, x, y); if (i < 0 || (c.p.giv || []).includes(i)) return;
       c.snap();
       const nv = (c.s.v[i] + 1) % 3;
       c.tmp.paint = { val: nv, seen: new Set([i]) };
@@ -50,7 +49,7 @@
     },
     move(c, x, y) {
       const p = c.tmp.paint; if (!p) return;
-      const i = this.cell(c, x, y); if (i < 0 || p.seen.has(i)) return;
+      const i = this.cell(c, x, y); if (i < 0 || p.seen.has(i) || (c.p.giv || []).includes(i)) return;
       p.seen.add(i); c.s.v[i] = p.val; c.render();
     },
     up(c) { if (c.tmp.paint) { c.tmp.paint = null; c.changed(); } },

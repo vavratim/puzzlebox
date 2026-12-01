@@ -16,10 +16,9 @@
     return bad;
   }
   registerGame({
-    id: "unruly", name: "Unruly", version: 1,
+    id: "unruly", name: "Unruly", version: 2,
     blurb: "Balance two tiles. Never three alike in a row.",
-    sizes: [{ label: "6 × 6", p: "6x6de" }, { label: "8 × 8", p: "8x8de" }, { label: "10 × 10", p: "10x10dn" }, { label: "12 × 12", p: "12x12dn" }],
-    defaultSize: 0,
+    sizes: ladder(SZ([6, 8, 10, 12]), [["Easy", "t"], ["Medium", "e"], ["Hard", "n"]], (n, d) => ({ p: `${n}x${n}d${d}` })),
     help: `<p>Fill every cell with a blue or a green tile.</p><p>Each row and column has as many blue as green, and no three of the same tile can sit next to each other in a line.</p><p><b>Tap</b> to cycle blue → green → empty. Tiles that break a rule are outlined in red.</p>`,
     icon: `<svg viewBox="0 0 100 100"><defs><clipPath id="uc" clipPathUnits="objectBoundingBox"><rect width="1" height="1" rx=".22"/></clipPath></defs>${[[0, 0, 0], [1, 0, 1], [0, 1, 1], [1, 1, 0]].map(([x, y, t]) => `<g clip-path="url(#uc)"><rect x="${14 + x * 38}" y="${14 + y * 38}" width="34" height="34" fill="${T[t].base}"/><path d="M${14 + x * 38} ${14 + y * 38}h34L${14 + x * 38} ${48 + y * 38}z" fill="${T[t].hi}"/></g>${t ? `<rect x="${24 + x * 38}" y="${24 + y * 38}" width="14" height="14" rx="3" fill="none" stroke="#161a21" stroke-width="3"/>` : `<circle cx="${31 + x * 38}" cy="${31 + y * 38}" r="7" fill="#161a21"/>`}`).join("")}</svg>`,
     async generate(sz, seed) { const d = await tatham("unruly", sz.p, seed); return { w: d.w, h: d.h, g: [...d.g].map(ch => ch === "." ? -1 : ch === "1" ? 0 : 1), s: [...d.s].map(ch => ch === "1" ? 0 : 1) }; },

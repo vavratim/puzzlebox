@@ -44,6 +44,13 @@ header { display:grid; grid-template-columns:56px 1fr 56px 56px; align-items:cen
 .ic { appearance:none; border:0; background:transparent; width:50px; height:50px; border-radius:14px; display:grid; place-items:center; padding:0; }
 .ic:active { background:rgba(255,255,255,.07); }
 .ic svg { width:30px; height:30px; stroke:currentColor; fill:none; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+#sub { text-align:center; color:var(--mut); font-size:13.5px; margin-top:-2px; min-height:20px; display:flex; align-items:center; justify-content:center; gap:4px; }
+#sub .dots { display:inline-flex; gap:5px; margin-left:4px; }
+#sub .dots i { width:8px; height:8px; border-radius:50%; border:1.5px solid var(--mut); display:inline-block; }
+#sub .dots i.on { background:var(--acc); border-color:var(--acc); }
+.row .lvn { width:26px; color:var(--mut); font-variant-numeric:tabular-nums; }
+.row.locked { color:#4e545f; }
+.row.locked .lk { margin-left:auto; font-size:12px; }
 #board { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:10px 18px; touch-action:none; }
 #board svg { display:block; overflow:visible; }
 #board text { font-family: ui-rounded, "SF Pro Rounded", var(--sans); }
@@ -99,6 +106,7 @@ header { display:grid; grid-template-columns:56px 1fr 56px 56px; align-items:cen
     <button class="ic" id="helpbtn" aria-label="How to play"><svg viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 012 2v9a2 2 0 01-2 2h-6l-4 3.5V17H5a2 2 0 01-2-2V6a2 2 0 012-2z"/><path d="M10 9a2 2 0 113 1.7c-.6.4-1 .8-1 1.5"/><circle cx="12" cy="14.6" r=".5" fill="currentColor"/></svg></button>
     <button class="ic" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8l1.6 1.9 2.4-.6.7 2.4 2.4.7-.6 2.4 1.9 1.6-1.9 1.6.6 2.4-2.4.7-.7 2.4-2.4-.6L12 21.2l-1.6-1.9-2.4.6-.7-2.4-2.4-.7.6-2.4L3.6 12l1.9-1.6-.6-2.4 2.4-.7.7-2.4 2.4.6z"/></svg></button>
   </header>
+  <div id="sub"></div>
   <div id="board"></div>
   <div id="status"></div>
   <div id="tools"></div>
@@ -107,11 +115,12 @@ header { display:grid; grid-template-columns:56px 1fr 56px 56px; align-items:cen
   <div id="helpsec"><h2>How to play</h2><div class="help" id="helptext"></div></div>
   <div id="setsec">
     <h2>Settings</h2>
-    <div class="sec">New puzzle size</div>
+    <div class="sec">Levels · solve 3 without hints to unlock the next</div>
     <div id="sizes"></div>
     <div class="sec">This puzzle</div>
     <button class="row" id="newbtn"><span class="tick"></span>Skip to a new puzzle</button>
     <button class="row" id="solvebtn"><span class="tick"></span>Show solution</button>
+    <button class="row" id="resetbtn" style="color:var(--mut)"><span class="tick"></span>Reset this game's progress</button>
   </div>
   <button class="row" data-close style="color:var(--mut)"><span class="tick"></span>Close</button>
 </div></div>
@@ -164,6 +173,13 @@ const store = {
 };
 
 const GAMES = [];
+const WINS_TO_ADVANCE = 3;
+/* Level ladders: each size runs through its tiers (easy -> hard) before the next size starts. */
+function ladder(sizes, tiers, mk) { const out = []; for (const s of sizes) for (const t of tiers) out.push(Object.assign({ label: `${s[0]} · ${t[0]}` }, mk(s[1], t[1]))); return out; }
+const SZ = ns => ns.map(n => [`${n} × ${n}`, n]);
+const TIER3 = [["Easy", 0], ["Medium", 1], ["Hard", 2]];
+function pickGivens(n, frac, seed) { if (!frac) return []; const r = makeRng(seed + "|giv"); return r.shuffle([...Array(n).keys()]).slice(0, Math.max(1, Math.round(n * frac))); }
+const prog = { get: id => store.get("pb2prog:" + id, { top: 0, wins: 0 }), set: (id, v) => store.set("pb2prog:" + id, v) };
 function registerGame(g) { GAMES.push(g); }
 
 /* Icons */
@@ -189,7 +205,8 @@ const App = {
     const grid = $("#games");
     grid.innerHTML = GAMES.map(g => {
       const sv = store.get("pb2:" + g.id);
-      const tag = sv && !sv.solved ? "Resume" : "";
+      const pr = prog.get(g.id), lv = `Level ${pr.top + 1}`;
+      const tag = sv && !sv.solved && sv.v === g.version ? `${lv} · Resume` : pr.top || pr.wins ? lv : "";
       return `<button class="gtile" data-id="${g.id}"><div class="gicon">${g.icon}</div><div class="gname">${g.name}</div><div class="gblurb">${g.blurb}</div>${tag ? `<div class="gtag">${tag}</div>` : ""}</button>`;
     }).join("");
   },
@@ -206,7 +223,7 @@ const App = {
     if (sv && sv.puzzle && sv.v === g.version) {
       this.ctx = this.makeCtx(g, sv.size, sv.n, sv.puzzle, sv.play, sv.hist || [], sv.elapsed || 0, sv.solved, sv.hints || 0);
     } else {
-      await this.newPuzzle(store.get("pb2size:" + id, g.defaultSize || 0));
+      await this.newPuzzle(Math.min(store.get("pb2size:" + id, prog.get(id).top), prog.get(id).top));
       return;
     }
     this.mount();
@@ -218,7 +235,7 @@ const App = {
     const n = store.get(nKey, 0) + 1;
     store.set(nKey, n);
     store.set("pb2size:" + g.id, size);
-    $("#title").textContent = `${g.name} #${n}`;
+    $("#title").textContent = g.name;
     $("#board").innerHTML = '<div class="loading">Generating…</div>';
     await new Promise(r => setTimeout(r, 30));
     const seed = `${g.id}|${size}|${n}|${Date.now() % 100000}`;
@@ -239,12 +256,13 @@ const App = {
   },
 
   mount() {
-    const { g, n } = this.ctx;
-    $("#title").textContent = `${g.name} #${n}`;
+    const { g } = this.ctx;
+    $("#title").textContent = g.name;
+    this.levels();
     const tools = g.tools || ["clear", "undo", "hint"];
     $("#tools").innerHTML = tools.map(t => `<button class="tool" data-tool="${t}" aria-label="${t}">${svgIcon(t)}</button>`).join("");
     $("#helptext").innerHTML = g.help;
-    $("#sizes").innerHTML = g.sizes.map((s, i) => `<button class="row size${i === this.ctx.size ? " sel" : ""}" data-size="${i}"><span class="tick">✓</span>${s.label}</button>`).join("");
+
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.id = "svg";
     $("#board").innerHTML = "";
@@ -256,6 +274,29 @@ const App = {
     this.startTimer();
     if (!store.get("pb2seen:" + g.id)) { store.set("pb2seen:" + g.id, 1); this.sheet("help"); }
     if (this.ctx.solved) this.showWin(true);
+  },
+
+  levels() {
+    const { g, size } = this.ctx, pr = prog.get(g.id), L = g.sizes.length;
+    const dots = size === pr.top && !(pr.top === L - 1 && pr.wins >= WINS_TO_ADVANCE)
+      ? ` · <span class="dots">${[...Array(WINS_TO_ADVANCE)].map((_, k) => `<i class="${k < pr.wins ? "on" : ""}"></i>`).join("")}</span>`
+      : size < pr.top ? " · replay" : " · mastered";
+    $("#sub").innerHTML = `Level ${size + 1} of ${L} · ${g.sizes[size].label}${dots}`;
+    $("#sizes").innerHTML = g.sizes.map((s, i) => i <= pr.top
+      ? `<button class="row size${i === size ? " sel" : ""}" data-size="${i}"><span class="tick">✓</span><span class="lvn">${i + 1}</span>${s.label}</button>`
+      : `<div class="row locked"><span class="tick"></span><span class="lvn">${i + 1}</span>${s.label}<span class="lk">Locked</span></div>`).join("");
+  },
+
+  recordWin(c) {
+    const pr = prog.get(c.g.id), L = c.g.sizes.length;
+    c.levelUp = false; c.counted = false;
+    if (c.hints === 0 && c.size === pr.top) {
+      c.counted = true;
+      pr.wins++;
+      if (pr.wins >= WINS_TO_ADVANCE && pr.top < L - 1) { pr.top++; pr.wins = 0; c.levelUp = true; }
+      else if (pr.wins > WINS_TO_ADVANCE) pr.wins = WINS_TO_ADVANCE;
+      prog.set(c.g.id, pr);
+    }
   },
 
   layout() {
@@ -283,6 +324,8 @@ const App = {
     const ctx = this.ctx;
     if (!ctx.solved && ctx.g.solved(ctx)) {
       ctx.solved = true;
+      this.recordWin(ctx);
+      this.levels();
       this.render();
       this.save();
       if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
@@ -314,10 +357,19 @@ const App = {
   fmt(s) { const m = Math.floor(s / 60); return `${m}:${String(s % 60).padStart(2, "0")}`; },
   showWin(quiet) {
     const c = this.ctx;
-    $("#ovtitle").textContent = "Solved";
-    $("#ovtext").textContent = `${c.g.name} #${c.n} · ${this.fmt(c.elapsed)}${c.hints >= 99 ? " · solution shown" : c.hints ? ` · ${c.hints} hint${c.hints > 1 ? "s" : ""}` : ""}`;
-    $("#ovmain").textContent = "Next puzzle";
-    $("#ovmain").onclick = () => { $("#overlay").classList.remove("open"); this.newPuzzle(c.size); };
+    const pr = prog.get(c.g.id), L = c.g.sizes.length;
+    const how = c.hints >= 99 ? "solution shown" : c.hints ? `${c.hints} hint${c.hints > 1 ? "s" : ""}` : "";
+    let note;
+    if (c.levelUp) note = `Level ${pr.top + 1} unlocked: ${c.g.sizes[pr.top].label}`;
+    else if (c.hints && c.size === pr.top) note = `${how} · solve without hints to count toward the next level`;
+    else if (c.counted && pr.top === L - 1 && pr.wins >= WINS_TO_ADVANCE) note = `${this.fmt(c.elapsed)} · top level mastered`;
+    else if (c.counted) note = `${this.fmt(c.elapsed)} · ${WINS_TO_ADVANCE - pr.wins} more to level ${pr.top + 2}`;
+    else note = `${this.fmt(c.elapsed)}${how ? " · " + how : ""}`;
+    $("#ovtitle").textContent = c.levelUp ? "Level up" : "Solved";
+    $("#ovtext").textContent = note;
+    const nextSize = c.levelUp ? pr.top : c.size;
+    $("#ovmain").textContent = c.levelUp ? "Next level" : "Next puzzle";
+    $("#ovmain").onclick = () => { $("#overlay").classList.remove("open"); this.newPuzzle(nextSize); };
     $("#overlay").classList.add("open");
     if (quiet) $("#overlay").classList.add("open");
   },
@@ -371,7 +423,7 @@ const App = {
 
   init() {
     document.addEventListener("click", e => {
-      const t = e.target.closest("[data-id],[data-tool],[data-size],#back,#helpbtn,#gear,#newbtn,#solvebtn,#sheet,[data-close],#ovclose");
+      const t = e.target.closest("[data-id],[data-tool],[data-size],#back,#helpbtn,#gear,#newbtn,#solvebtn,#resetbtn,#sheet,[data-close],#ovclose");
       if (!t) return;
       if (t.dataset.id) { history.pushState({ g: t.dataset.id }, ""); this.open(t.dataset.id); return; }
       if (t.dataset.tool) { this.tool(t.dataset.tool); return; }
@@ -381,6 +433,7 @@ const App = {
       if (t.id === "gear") { this.sheet("set"); return; }
       if (t.id === "newbtn") { $("#sheet").classList.remove("open"); this.newPuzzle(this.ctx.size); return; }
       if (t.id === "solvebtn") { $("#sheet").classList.remove("open"); const c = this.ctx; if (c && !c.solved) { c.snap(); let k = 0; while (!c.solved && c.g.hint(c) && k++ < 2000) { if (c.g.solved(c)) break; } c.hints = 99; this.changed(); } return; }
+      if (t.id === "resetbtn") { const g = this.ctx.g; prog.set(g.id, { top: 0, wins: 0 }); $("#sheet").classList.remove("open"); this.newPuzzle(0); return; }
       if (t.id === "ovclose") { $("#overlay").classList.remove("open"); return; }
       if (t.id === "sheet" && e.target === t || t.hasAttribute("data-close")) { $("#sheet").classList.remove("open"); return; }
     });
@@ -607,19 +660,23 @@ if (typeof module !== "undefined") module.exports = GenCustom;
   }
 
   registerGame({
-    id: "pipes", name: "Pipes", version: 3,
+    id: "pipes", name: "Pipes", version: 4,
     blurb: "Turn the tiles until every pipe joins one network.",
-    sizes: [{ label: "4 × 4", p: "4x4" }, { label: "5 × 5", p: "5x5" }, { label: "6 × 6", p: "6x6" }, { label: "7 × 7", p: "7x7" }, { label: "9 × 9", p: "9x9" }],
-    defaultSize: 1,
+    sizes: ladder(SZ([5, 6, 7, 8, 9]), [["Easy", .35], ["Medium", .15], ["Hard", 0]], (n, g) => ({ p: `${n}x${n}`, giv: g })),
     tools: ["clear", "undo", "hint"],
     help: `<p>Every tile must connect into a single network fed from the ringed source, with no open ends.</p><p><b>Tap</b> a tile to turn it clockwise. Connected pipes fill with gold.</p><p>The wand turns one tile into its correct position and locks it.</p>`,
     icon: `<svg viewBox="0 0 100 100"><g transform="translate(50 50) scale(.72)"><path d="M-50 0Q0 0 0 50" stroke="${OUT}" stroke-width="33" fill="none"/><path d="M-50 0Q0 0 0 50" stroke="${C.acc}" stroke-width="24" fill="none"/><path d="M0 0L60 0" stroke="${OUT}" stroke-width="33"/><circle cx="62" r="27.5" fill="${OUT}"/><path d="M0 0L60 0" stroke="${C.acc}" stroke-width="24"/><circle cx="62" r="23" fill="${C.acc}"/></g></svg>`,
     async generate(sz, seed) {
       const d = await tatham("net", sz.p, seed);
       const hex = s => [...s].map(ch => parseInt(ch, 16));
-      return { w: d.w, h: d.h, cx: d.w >> 1, cy: d.h >> 1, t: hex(d.t), s: hex(d.s) };
+      const t = hex(d.t), s = hex(d.s);
+      return { w: d.w, h: d.h, cx: d.w >> 1, cy: d.h >> 1, t, s, giv: pickGivens(t.length, sz.giv, seed) };
     },
-    init(p) { return { r: p.t.map(() => 0), lock: p.t.map(() => 0) }; },
+    init(p) {
+      const r = p.t.map(() => 0), lock = p.t.map(() => 0);
+      for (const i of p.giv || []) { let k = 0; while (rotN(p.t[i], k) !== p.s[i] && k < 4) k++; r[i] = k; lock[i] = 1; }
+      return { r, lock };
+    },
     viewBox(c) { return [c.p.w * CELL + 20, c.p.h * CELL + 20]; },
     mount(c, svg) {
       const { w, h, cx, cy } = c.p;
@@ -692,14 +749,23 @@ if (typeof module !== "undefined") module.exports = GenCustom;
   const adj = (w, a, b) => { const ax = a % w, ay = (a / w) | 0, bx = b % w, by = (b / w) | 0; return Math.abs(ax - bx) + Math.abs(ay - by) === 1; };
   function nextNum(c, path) { let k = 1; for (const i of path) { const v = c.p.nums[i]; if (v !== undefined) k = v + 1; } return k; }
   registerGame({
-    id: "snap", name: "Snap", version: 2,
+    id: "snap", name: "Snap", version: 3,
     blurb: "One line through every cell, numbers in order.",
-    sizes: [{ label: "5 × 5", n: 5 }, { label: "6 × 6", n: 6 }, { label: "7 × 7", n: 7 }],
-    defaultSize: 0,
+    sizes: ladder(SZ([5, 6, 7]), [["Easy", .14], ["Medium", .06], ["Hard", 0]], (n, x) => ({ n, extra: x })),
     tools: ["clear", "undo", "hint"],
     help: `<p>Draw a single path that starts at <b>1</b>, passes through the numbers in order, and fills every cell of the grid.</p><p><b>Drag</b> from 1, or from the end of your path. Drag back over the path to undo part of it.</p>`,
     icon: `<svg viewBox="0 0 100 100"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a7cf83"/><stop offset="1" stop-color="#cdc98c"/></linearGradient></defs><path d="M30 70V30H70V54" stroke="url(#sg)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="30" cy="70" r="11" fill="${C.ink}"/><circle cx="70" cy="54" r="11" fill="${C.ink}"/><g font-size="13" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#14171d" font-family="ui-rounded,system-ui"><text x="30" y="71">1</text><text x="70" y="55">2</text></g></svg>`,
-    async generate(sz, seed) { const r = GenCustom.snap(sz.n, sz.n, makeRng(seed)); return { w: r.w, h: r.h, nums: r.nums, K: r.K, sol: r.path }; },
+    async generate(sz, seed) {
+      const rng = makeRng(seed), r = GenCustom.snap(sz.n, sz.n, rng), N = r.w * r.h;
+      let nums = r.nums, K = r.K;
+      if (sz.extra) { // easier: extra numbered checkpoints along the solution path
+        const idx = new Set(Object.keys(nums).map(c => r.path.indexOf(+c)));
+        const want = idx.size + Math.round(N * sz.extra);
+        let guard = 0; while (idx.size < want && guard++ < 500) idx.add(1 + rng.int(N - 2));
+        nums = {}; [...idx].sort((a, b) => a - b).forEach((pi, k) => nums[r.path[pi]] = k + 1); K = idx.size;
+      }
+      return { w: r.w, h: r.h, nums, K, sol: r.path };
+    },
     init() { return { path: [] }; },
     viewBox(c) { return [c.p.w * CELL + PAD * 2, c.p.h * CELL + PAD * 2]; },
     draw(c) {
@@ -769,8 +835,9 @@ if (typeof module !== "undefined") module.exports = GenCustom;
   const REG = ["#d1e2ea", "#bdb5db", "#a1ced2", "#dfc2ae", "#e4b1b2", "#c6daa9", "#ead9a1", "#b8cae9", "#d8c3de", "#c9c3b7"];
   const CROWN = "M-26 18 L-28 -16 Q-27 -20 -23 -17 L-12 -6 L-3 -27 Q0 -31 3 -27 L12 -6 L23 -17 Q27 -20 28 -16 L26 18 Q26 25 19 25 L-19 25 Q-26 25 -26 18Z";
   // Recompute automatic dots from the current kings.
-  function autodot(c) {
-    const { n, reg } = c.p, v = c.s.v;
+  function autodot(c) { autodotV(c.p, c.s.v); }
+  function autodotV(p, v) {
+    const { n, reg } = p;
     for (let i = 0; i < n * n; i++) if (v[i] === 3) v[i] = 0;
     for (let k = 0; k < n * n; k++) if (v[k] === 2) {
       const kx = k % n, ky = (k / n) | 0;
@@ -791,14 +858,17 @@ if (typeof module !== "undefined") module.exports = GenCustom;
     return { bad, count: ks.length };
   }
   registerGame({
-    id: "kings", name: "Kings", version: 3,
+    id: "kings", name: "Kings", version: 4,
     blurb: "One king per row, column and colour. No touching.",
-    sizes: [{ label: "5 × 5", n: 5 }, { label: "6 × 6", n: 6 }, { label: "7 × 7", n: 7 }, { label: "8 × 8", n: 8 }, { label: "9 × 9", n: 9 }],
-    defaultSize: 1,
+    sizes: ladder(SZ([5, 6, 7, 8, 9]), [["Easy", 2], ["Medium", 1], ["Hard", 0]], (n, g) => ({ n, giv: g })),
     help: `<p>Place one king in every row, every column and every coloured region. Kings can't touch each other, not even diagonally.</p><p><b>Tap</b> once for a dot (ruled out) and twice for a king. Placing a king dots every cell it rules out. <b>Drag</b> to dot several cells.</p>`,
     icon: `<svg viewBox="0 0 100 100"><defs><clipPath id="kc"><rect x="12" y="12" width="76" height="76" rx="12"/></clipPath></defs><g clip-path="url(#kc)"><rect x="12" y="12" width="76" height="76" fill="${REG[0]}"/><path d="M50 12h38v38H50z" fill="${REG[1]}"/><path d="M12 50h38v38H12z" fill="${REG[3]}"/><path d="M50 50h38v38H50z" fill="${REG[2]}"/></g><path d="M50 12v76M12 50h76" stroke="#111" stroke-width="4"/><rect x="12" y="12" width="76" height="76" rx="12" fill="none" stroke="#111" stroke-width="5"/><g transform="translate(31 31) scale(.42)"><path d="${CROWN}" fill="#14161b"/></g><g transform="translate(69 69) scale(.42)"><path d="${CROWN}" fill="#14161b"/></g><circle cx="69" cy="31" r="3.5" fill="#14161b"/><circle cx="31" cy="69" r="3.5" fill="#14161b"/></svg>`,
-    async generate(sz, seed) { return GenCustom.kings(sz.n, makeRng(seed)); },
-    init(p) { return { v: new Array(p.n * p.n).fill(0) }; },
+    async generate(sz, seed) {
+      const k = GenCustom.kings(sz.n, makeRng(seed));
+      k.giv = makeRng(seed + "|kg").shuffle([...Array(sz.n).keys()]).slice(0, sz.giv).map(r => r * sz.n + k.sol[r]);
+      return k;
+    },
+    init(p) { const v = new Array(p.n * p.n).fill(0); for (const i of p.giv || []) v[i] = 2; autodotV(p, v); return { v }; },
     viewBox(c) { return [c.p.n * CELL + PAD * 2, c.p.n * CELL + PAD * 2]; },
     draw(c) {
       const { n, reg } = c.p, W = n * CELL, { bad } = conflicts(c);
@@ -814,6 +884,7 @@ if (typeof module !== "undefined") module.exports = GenCustom;
       for (let i = 0; i < n * n; i++) {
         const x = (i % n) * CELL + 50, y = ((i / n) | 0) * CELL + 50, v = c.s.v[i];
         if (v === 1 || v === 3) s += S.circ(x, y, 8, "#14161b");
+        if (v === 2 && (c.p.giv || []).includes(i)) s += S.circ(x, y, 40, "rgba(20,22,27,.10)");
         if (v === 2) s += `<g transform="translate(${x} ${y + 2})"><path d="${CROWN}" fill="${bad.has(i) ? "#c94a46" : "#14161b"}"/></g>`;
       }
       s += `</g><rect width="${W}" height="${W}" rx="26" fill="none" stroke="#0e1014" stroke-width="10"/></g>`;
@@ -823,16 +894,17 @@ if (typeof module !== "undefined") module.exports = GenCustom;
     cell(c, x, y) { const n = c.p.n, cx = Math.floor((x - PAD) / CELL), cy = Math.floor((y - PAD) / CELL); return cx < 0 || cy < 0 || cx >= n || cy >= n ? -1 : cy * n + cx; },
     down(c, x, y) {
       const i = this.cell(c, x, y); if (i < 0) return;
-      c.snap(); c.tmp.paint = { start: i, seen: new Set([i]), dots: false };
+      c.snap(); c.tmp.paint = { start: i, seen: new Set([i]), dots: false, fixed: (c.p.giv || []).includes(i) };
     },
     move(c, x, y) {
       const p = c.tmp.paint; if (!p) return;
       const i = this.cell(c, x, y); if (i < 0 || p.seen.has(i)) return;
-      if (!p.dots) { p.dots = true; if (c.s.v[p.start] === 0) c.s.v[p.start] = 1; }
+      if (!p.dots) { p.dots = true; if (c.s.v[p.start] === 0 || c.s.v[p.start] === 3) c.s.v[p.start] = 1; }
       p.seen.add(i); if (c.s.v[i] === 0) c.s.v[i] = 1; c.render();
     },
     up(c) {
       const p = c.tmp.paint; c.tmp.paint = null; if (!p) return;
+      if (!p.dots && p.fixed) { c.hist.pop(); return; }
       if (!p.dots) { const v = c.s.v[p.start]; c.s.v[p.start] = v === 3 ? 2 : (v + 1) % 3; }
       autodot(c);
       c.changed();
@@ -884,14 +956,13 @@ if (typeof module !== "undefined") module.exports = GenCustom;
   const colourOf = (c, r) => PAL[(r.c || 0) % PAL.length];
 
   registerGame({
-    id: "shikaku", name: "Shikaku", version: 2,
+    id: "shikaku", name: "Shikaku", version: 3,
     blurb: "Split the grid into rectangles, one number each.",
-    sizes: [{ label: "5 × 5", p: "5x5" }, { label: "7 × 7", p: "7x7" }, { label: "9 × 9", p: "9x9" }, { label: "11 × 11", p: "11x11" }],
-    defaultSize: 1,
+    sizes: ladder(SZ([5, 6, 7, 8, 9, 10]), [["Easy", .3], ["Medium", .15], ["Hard", 0]], (n, g) => ({ p: `${n}x${n}`, giv: g })),
     help: `<p>Divide the grid into rectangles. Each rectangle holds exactly one number, and that number is its area.</p><p><b>Drag</b> across cells to draw a rectangle. <b>Tap</b> a rectangle to remove it.</p>`,
     icon: `<svg viewBox="0 0 100 100"><rect x="12" y="12" width="36" height="76" rx="9" fill="${PAL[2][0]}"/><rect x="52" y="12" width="36" height="44" rx="9" fill="${PAL[0][0]}"/><rect x="52" y="60" width="36" height="28" rx="9" fill="${PAL[1][0]}"/><g font-size="20" font-weight="800" fill="${C.bg}" text-anchor="middle" font-family="ui-rounded,system-ui"><text x="30" y="57">6</text><text x="70" y="41">4</text><text x="70" y="81">2</text></g></svg>`,
-    async generate(sz, seed) { const d = await tatham("rect", sz.p, seed); return { w: d.w, h: d.h, g: d.g, sol: solRects(d) }; },
-    init() { return { rects: [] }; },
+    async generate(sz, seed) { const d = await tatham("rect", sz.p, seed), sol = solRects(d); return { w: d.w, h: d.h, g: d.g, sol, giv: pickGivens(sol.length, sz.giv, seed) }; },
+    init(p) { return { rects: (p.giv || []).map(k => ({ x: p.sol[k].x, y: p.sol[k].y, w: p.sol[k].w, h: p.sol[k].h, fixed: 1 })) }; },
     viewBox(c) { return [c.p.w * CELL + PAD * 2, c.p.h * CELL + PAD * 2]; },
     draw(c) {
       const { w, h, g } = c.p;
@@ -903,7 +974,7 @@ if (typeof module !== "undefined") module.exports = GenCustom;
       for (const r of c.s.rects) {
         const ok = valid(c, r), [f, rim] = colourOf(c, r);
         const x = r.x * CELL + GAP, y = r.y * CELL + GAP, W = r.w * CELL - 2 * GAP, H = r.h * CELL - 2 * GAP;
-        if (ok) s += S.rect(x, y, W, H, 18, rim) + S.rect(x, y, W, H - 7, 18, f);
+        if (ok) s += S.rect(x, y, W, H, 18, rim) + S.rect(x, y, W, H - 7, 18, f) + (r.fixed ? S.circ(x + 16, y + 16, 5, "rgba(20,23,29,.35)") : "");
         else s += S.rect(x, y, W, H, 18, f, 'opacity=".5"');
       }
       for (let i = 0; i < w * h; i++) if (g[i]) {
@@ -933,10 +1004,12 @@ if (typeof module !== "undefined") module.exports = GenCustom;
       const r = d.rect;
       if (!d.moved) {
         const hit = c.s.rects.findIndex(q => inR(q, r.x, r.y));
+        if (hit >= 0 && c.s.rects[hit].fixed) { c.render(); return; }
         if (hit >= 0) { c.snap(); c.s.rects.splice(hit, 1); c.changed(); return; }
         if (c.p.g[r.y * c.p.w + r.x] === 1) { c.snap(); c.s.rects.push(r); c.changed(); return; }
         c.render(); return;
       }
+      if (c.s.rects.some(q => q.fixed && overlap(q, r))) { c.render(); return; }
       c.snap();
       c.s.rects = c.s.rects.filter(q => !overlap(q, r));
       c.s.rects.push(r);
@@ -995,10 +1068,9 @@ if (typeof module !== "undefined") module.exports = GenCustom;
   const px = v => PAD + v * CELL + 50;
 
   registerGame({
-    id: "atoms", name: "Atoms", version: 2,
+    id: "atoms", name: "Atoms", version: 3,
     blurb: "Bond every atom with the number of links it shows.",
-    sizes: [{ label: "Small · easy", p: "7x7i30e10m2d0" }, { label: "Medium", p: "8x8i30e10m2d1" }, { label: "Large · hard", p: "10x10i30e10m2d2" }],
-    defaultSize: 0,
+    sizes: ladder(SZ([6, 7, 8, 9, 10]), TIER3, (n, d) => ({ p: `${n}x${n}i30e10m2d${d}` })),
     help: `<p>Connect the atoms with straight bonds so each atom has as many bonds as its number. Up to two bonds can join the same pair. Bonds can't cross, and all atoms must end up in one connected group.</p><p><b>Drag</b> from one atom toward another to add a bond. A third drag removes them. <b>Tap</b> a bond to remove one.</p>`,
     icon: `<svg viewBox="0 0 100 100"><path d="M26 30H74" stroke="${C.ink}" stroke-width="5"/><path d="M22 34V72M30 34V72" stroke="${C.ink}" stroke-width="5"/><circle cx="26" cy="28" r="14" fill="${C.ink}"/><circle cx="74" cy="28" r="14" fill="${C.bg}" stroke="${C.ink}" stroke-width="4"/><circle cx="26" cy="74" r="14" fill="${C.ink}"/><g font-size="16" font-weight="800" text-anchor="middle" dominant-baseline="central" font-family="ui-rounded,system-ui"><text x="26" y="29" fill="${C.bg}">3</text><text x="74" y="29" fill="${C.ink}">2</text><text x="26" y="75" fill="${C.bg}">2</text></g></svg>`,
     async generate(sz, seed) { return prep(await tatham("bridges", sz.p, seed)); },
@@ -1085,10 +1157,9 @@ if (typeof module !== "undefined") module.exports = GenCustom;
   const regionSize = (g, w, h) => region(g, w, h).reduce((a, b) => a + b, 0);
 
   registerGame({
-    id: "flood", name: "Flood", version: 2,
+    id: "flood", name: "Flood", version: 3,
     blurb: "Flood the board with one colour, within the move limit.",
-    sizes: [{ label: "Small · 3 colours", p: "8x11c3m1" }, { label: "Medium · 4 colours", p: "10x14c4m2" }, { label: "Large · 5 colours", p: "12x16c5m2" }, { label: "Huge · 6 colours", p: "14x18c6m3" }],
-    defaultSize: 1,
+    sizes: ladder([["Small", "8x11"], ["Medium", "10x14"], ["Large", "12x16"], ["Huge", "14x18"]], [["Easy", "c3m4"], ["Medium", "c4m2"], ["Hard", "c5m1"], ["Expert", "c6m0"]], (s, t) => ({ p: s + t })),
     tools: ["restart", "hint"],
     help: `<p>The flood starts in the top-left corner. Pick a colour to grow it into every touching cell of that colour.</p><p>Turn the whole board one colour before you run out of moves. <b>Tap</b> a swatch, or tap any cell to use its colour.</p>`,
     icon: `<svg viewBox="0 0 100 100"><defs><clipPath id="fc"><rect x="12" y="12" width="76" height="76" rx="12"/></clipPath></defs><g clip-path="url(#fc)"><rect x="12" y="12" width="76" height="76" fill="${PAL[0]}"/><path d="M50 12h38v34H70v20H50z" fill="${PAL[1]}"/><path d="M30 46h40v26H48v16H30z" fill="${PAL[2]}"/></g></svg>`,
@@ -1166,14 +1237,13 @@ if (typeof module !== "undefined") module.exports = GenCustom;
     return "open";
   }
   registerGame({
-    id: "mosaic", name: "Mosaic", version: 2,
+    id: "mosaic", name: "Mosaic", version: 3,
     blurb: "Fill cells so each clue counts its 3×3 block.",
-    sizes: [{ label: "6 × 6", p: "6x6" }, { label: "8 × 8", p: "8x8" }, { label: "10 × 10", p: "10x10" }, { label: "12 × 12", p: "12x12" }],
-    defaultSize: 1,
+    sizes: ladder(SZ([6, 7, 8, 10, 12]), [["Easy", .25], ["Medium", .1], ["Hard", 0]], (n, g) => ({ p: `${n}x${n}`, giv: g })),
     help: `<p>Each number says how many cells are filled in the 3×3 block around it, itself included.</p><p><b>Tap</b> to fill, tap again to mark empty, again to clear. <b>Drag</b> to paint several cells. Clues dim once they're satisfied.</p>`,
     icon: `<svg viewBox="0 0 100 100">${[[0, 0, 1], [1, 0, 0], [2, 0, 1], [0, 1, 0], [1, 1, 1], [2, 1, 0], [0, 2, 1], [1, 2, 0], [2, 2, 1]].map(([x, y, f]) => `<rect x="${12 + x * 26}" y="${12 + y * 26}" width="24" height="24" rx="6" fill="${f ? FILL : C.tile}"/>`).join("")}<text x="50" y="51" font-size="16" font-weight="800" fill="${C.bg}" text-anchor="middle" dominant-baseline="central" font-family="ui-rounded,system-ui">5</text></svg>`,
-    async generate(sz, seed) { const d = await tatham("mosaic", sz.p, seed); return { w: d.w, h: d.h, c: d.c, s: [...d.s].map(Number) }; },
-    init(p) { return { v: p.c.map(() => 0) }; },
+    async generate(sz, seed) { const d = await tatham("mosaic", sz.p, seed); return { w: d.w, h: d.h, c: d.c, s: [...d.s].map(Number), giv: pickGivens(d.w * d.h, sz.giv, seed) }; },
+    init(p) { const v = p.c.map(() => 0); for (const i of p.giv || []) v[i] = p.s[i] ? 1 : 2; return { v }; },
     viewBox(c) { return [c.p.w * CELL + PAD * 2, c.p.h * CELL + PAD * 2]; },
     draw(c) {
       const { w, h } = c.p;
@@ -1198,7 +1268,7 @@ if (typeof module !== "undefined") module.exports = GenCustom;
     status(c) { let k = 0; c.p.c.forEach((n, i) => { if (n >= 0 && clueState(c, i) !== "done") k++; }); return k ? `${k} clues open` : ""; },
     cell(c, x, y) { const cx = Math.floor((x - PAD) / CELL), cy = Math.floor((y - PAD) / CELL); return cx < 0 || cy < 0 || cx >= c.p.w || cy >= c.p.h ? -1 : cy * c.p.w + cx; },
     down(c, x, y) {
-      const i = this.cell(c, x, y); if (i < 0) return;
+      const i = this.cell(c, x, y); if (i < 0 || (c.p.giv || []).includes(i)) return;
       c.snap();
       const nv = (c.s.v[i] + 1) % 3;
       c.tmp.paint = { val: nv, seen: new Set([i]) };
@@ -1206,7 +1276,7 @@ if (typeof module !== "undefined") module.exports = GenCustom;
     },
     move(c, x, y) {
       const p = c.tmp.paint; if (!p) return;
-      const i = this.cell(c, x, y); if (i < 0 || p.seen.has(i)) return;
+      const i = this.cell(c, x, y); if (i < 0 || p.seen.has(i) || (c.p.giv || []).includes(i)) return;
       p.seen.add(i); c.s.v[i] = p.val; c.render();
     },
     up(c) { if (c.tmp.paint) { c.tmp.paint = null; c.changed(); } },
@@ -1237,10 +1307,9 @@ if (typeof module !== "undefined") module.exports = GenCustom;
     return [ex, near];
   }
   registerGame({
-    id: "tower", name: "Tower", version: 2,
+    id: "tower", name: "Tower", version: 3,
     blurb: "Crack the hidden colour code.",
-    sizes: [{ label: "3 pegs · 5 colours", pegs: 3, k: 5, rows: 8, dup: false }, { label: "4 pegs · 6 colours", pegs: 4, k: 6, rows: 10, dup: false }, { label: "4 pegs · 6 colours · repeats", pegs: 4, k: 6, rows: 10, dup: true }, { label: "5 pegs · 7 colours · repeats", pegs: 5, k: 7, rows: 12, dup: true }],
-    defaultSize: 1,
+    sizes: [{ label: "3 pegs · 5 colours", pegs: 3, k: 5, rows: 8, dup: false }, { label: "4 pegs · 5 colours", pegs: 4, k: 5, rows: 10, dup: false }, { label: "4 pegs · 6 colours", pegs: 4, k: 6, rows: 10, dup: false }, { label: "4 pegs · 6 colours · repeats", pegs: 4, k: 6, rows: 10, dup: true }, { label: "5 pegs · 6 colours · repeats", pegs: 5, k: 6, rows: 12, dup: true }, { label: "5 pegs · 7 colours · repeats", pegs: 5, k: 7, rows: 12, dup: true }],
     tools: ["hint"],
     help: `<p>Guess the hidden code. After each guess you get feedback:</p><p><b>●</b> right colour in the right place<br><b>○</b> right colour in the wrong place</p><p>Tap the colours at the bottom to fill the next slot, tap a slot to empty it, then tap <b>Check</b>.</p>`,
     icon: `<svg viewBox="0 0 100 100"><g stroke="#cbbfb3" stroke-width="3"><path d="M18 30H82M18 52H82M18 74H82"/></g><circle cx="38" cy="18" r="9" fill="${PAL[0]}"/><circle cx="62" cy="18" r="9" fill="${PAL[1]}"/><circle cx="38" cy="41" r="8" fill="#454b56"/><circle cx="62" cy="41" r="8" fill="#454b56"/><circle cx="38" cy="63" r="8" fill="#454b56"/><circle cx="62" cy="63" r="8" fill="#454b56"/><circle cx="38" cy="86" r="9" fill="${PAL[0]}"/><circle cx="62" cy="86" r="9" fill="${PAL[1]}"/></svg>`,
@@ -1336,10 +1405,9 @@ if (typeof module !== "undefined") module.exports = GenCustom;
     return { lit, clash, clue };
   }
   registerGame({
-    id: "lightup", name: "Light Up", version: 1,
+    id: "lightup", name: "Light Up", version: 2,
     blurb: "Place bulbs until every white cell glows.",
-    sizes: [{ label: "7 × 7 · easy", p: "7x7b20s4d0" }, { label: "10 × 10 · tricky", p: "10x10b20s4d1" }, { label: "12 × 12 · hard", p: "12x12b20s4d2" }],
-    defaultSize: 0,
+    sizes: ladder(SZ([6, 7, 8, 10, 12]), TIER3, (n, d) => ({ p: `${n}x${n}b20s4d${d}` })),
     help: `<p>Place bulbs so every open cell is lit. A bulb lights its whole row and column until a wall blocks it.</p><p>Bulbs can't shine on each other, and a numbered wall must touch exactly that many bulbs (above, below, left and right).</p><p><b>Tap</b> to cycle bulb → no-bulb mark → empty.</p>`,
     icon: `<svg viewBox="0 0 100 100"><defs><radialGradient id="lg"><stop offset="0" stop-color="#fff6c4"/><stop offset=".5" stop-color="#f0d779"/><stop offset="1" stop-color="#d8b955"/></radialGradient></defs><rect x="12" y="12" width="76" height="76" rx="12" fill="${C.tile}"/><rect x="12" y="38" width="76" height="24" fill="#4c4630"/><rect x="38" y="12" width="24" height="76" fill="#4c4630"/><rect x="64" y="64" width="24" height="24" rx="6" fill="#0d1014"/><text x="76" y="77" font-size="15" font-weight="800" fill="${C.ink}" text-anchor="middle" dominant-baseline="central" font-family="ui-rounded,system-ui">1</text><circle cx="50" cy="50" r="13" fill="url(#lg)"/></svg>`,
     async generate(sz, seed) { const d = await tatham("lightup", sz.p, seed); return { w: d.w, h: d.h, g: d.g, s: [...d.s].map(Number) }; },
@@ -1395,10 +1463,9 @@ if (typeof module !== "undefined") module.exports = GenCustom;
     return { bad, cnt };
   }
   registerGame({
-    id: "tents", name: "Tents", version: 1,
+    id: "tents", name: "Tents", version: 2,
     blurb: "Pitch one tent beside every tree.",
-    sizes: [{ label: "6 × 6", p: "6x6de" }, { label: "8 × 8", p: "8x8de" }, { label: "10 × 10 · tricky", p: "10x10dt" }, { label: "12 × 12 · tricky", p: "12x12dt" }],
-    defaultSize: 1,
+    sizes: ladder(SZ([6, 7, 8, 10, 12]), [["Easy", "e"], ["Hard", "t"]], (n, d) => ({ p: `${n}x${n}d${d}` })),
     help: `<p>Every tree gets its own tent, directly above, below, left or right of it.</p><p>Tents never touch each other, not even diagonally. The numbers count the tents in each row and column.</p><p><b>Tap</b> to cycle tent → grass → empty. <b>Drag</b> to lay grass on several cells.</p>`,
     icon: `<svg viewBox="0 0 100 100"><rect x="12" y="12" width="76" height="76" rx="12" fill="#2a3a30"/><g transform="translate(34 50) scale(.55)">${TREE(0, 0)}</g><g transform="translate(68 52) scale(.55)">${TENT(0, 0)}</g></svg>`,
     async generate(sz, seed) { const d = await tatham("tents", sz.p, seed); return { w: d.w, h: d.h, g: [...d.g].map(Number), n: d.n, s: [...d.s].map(Number) }; },
@@ -1468,10 +1535,9 @@ if (typeof module !== "undefined") module.exports = GenCustom;
   const core = (p, k) => { const [dx, dy] = p.dots[k], xs = dx % 2 ? [(dx - 1) / 2] : [dx / 2 - 1, dx / 2], ys = dy % 2 ? [(dy - 1) / 2] : [dy / 2 - 1, dy / 2], out = []; for (const x of xs) for (const y of ys) if (x >= 0 && y >= 0 && x < p.w && y < p.h) out.push(y * p.w + x); return out; };
 
   registerGame({
-    id: "galaxies", name: "Galaxies", version: 1,
+    id: "galaxies", name: "Galaxies", version: 2,
     blurb: "Carve symmetric galaxies around every star.",
-    sizes: [{ label: "5 × 5", p: "5x5dn" }, { label: "7 × 7", p: "7x7dn" }, { label: "9 × 9 · hard", p: "9x9du" }],
-    defaultSize: 1,
+    sizes: ladder(SZ([5, 6, 7, 8, 9]), [["Easy", "n"], ["Hard", "u"]], (n, d) => ({ p: `${n}x${n}d${d}` })),
     help: `<p>Divide the grid into galaxies. Each galaxy has exactly one star, and it looks the same when spun 180° around that star.</p><p><b>Drag</b> out from a star to paint its galaxy. The mirror cell fills in for you. <b>Tap</b> a painted cell to clear it.</p>`,
     icon: `<svg viewBox="0 0 100 100"><defs><clipPath id="gc"><rect x="12" y="12" width="76" height="76" rx="12"/></clipPath></defs><g clip-path="url(#gc)"><rect x="12" y="12" width="76" height="76" fill="${PAL[0]}"/><path d="M50 12h38v50H50z" fill="${PAL[1]}"/><path d="M12 62h76v26H12z" fill="${PAL[2]}"/></g><path d="M50 12v50M12 62h76" stroke="#161a21" stroke-width="4"/><g fill="${C.ink}" stroke="#161a21" stroke-width="3"><circle cx="31" cy="37" r="6"/><circle cx="69" cy="37" r="6"/><circle cx="50" cy="75" r="6"/></g></svg>`,
     async generate(sz, seed) { const d = await tatham("galaxies", sz.p, seed); return { w: d.w, h: d.h, dots: d.dots, s: solRegions(d) }; },
@@ -1558,10 +1624,9 @@ if (typeof module !== "undefined") module.exports = GenCustom;
     return bad;
   }
   registerGame({
-    id: "unruly", name: "Unruly", version: 1,
+    id: "unruly", name: "Unruly", version: 2,
     blurb: "Balance two tiles. Never three alike in a row.",
-    sizes: [{ label: "6 × 6", p: "6x6de" }, { label: "8 × 8", p: "8x8de" }, { label: "10 × 10", p: "10x10dn" }, { label: "12 × 12", p: "12x12dn" }],
-    defaultSize: 0,
+    sizes: ladder(SZ([6, 8, 10, 12]), [["Easy", "t"], ["Medium", "e"], ["Hard", "n"]], (n, d) => ({ p: `${n}x${n}d${d}` })),
     help: `<p>Fill every cell with a blue or a green tile.</p><p>Each row and column has as many blue as green, and no three of the same tile can sit next to each other in a line.</p><p><b>Tap</b> to cycle blue → green → empty. Tiles that break a rule are outlined in red.</p>`,
     icon: `<svg viewBox="0 0 100 100"><defs><clipPath id="uc" clipPathUnits="objectBoundingBox"><rect width="1" height="1" rx=".22"/></clipPath></defs>${[[0, 0, 0], [1, 0, 1], [0, 1, 1], [1, 1, 0]].map(([x, y, t]) => `<g clip-path="url(#uc)"><rect x="${14 + x * 38}" y="${14 + y * 38}" width="34" height="34" fill="${T[t].base}"/><path d="M${14 + x * 38} ${14 + y * 38}h34L${14 + x * 38} ${48 + y * 38}z" fill="${T[t].hi}"/></g>${t ? `<rect x="${24 + x * 38}" y="${24 + y * 38}" width="14" height="14" rx="3" fill="none" stroke="#161a21" stroke-width="3"/>` : `<circle cx="${31 + x * 38}" cy="${31 + y * 38}" r="7" fill="#161a21"/>`}`).join("")}</svg>`,
     async generate(sz, seed) { const d = await tatham("unruly", sz.p, seed); return { w: d.w, h: d.h, g: [...d.g].map(ch => ch === "." ? -1 : ch === "1" ? 0 : 1), s: [...d.s].map(ch => ch === "1" ? 0 : 1) }; },
@@ -1615,14 +1680,13 @@ if (typeof module !== "undefined") module.exports = GenCustom;
     return eq(want.length ? want : [], got.length ? got : (want.length === 1 && want[0] === 0 ? [0] : []));
   }
   registerGame({
-    id: "pattern", name: "Pattern", version: 1,
+    id: "pattern", name: "Pattern", version: 2,
     blurb: "Paint the hidden picture from the number clues.",
-    sizes: [{ label: "5 × 5", p: "5x5" }, { label: "8 × 8", p: "8x8" }, { label: "10 × 10", p: "10x10" }, { label: "12 × 12", p: "12x12" }],
-    defaultSize: 1,
+    sizes: ladder(SZ([5, 6, 7, 8, 10, 12]), [["Easy", .2], ["Medium", .08], ["Hard", 0]], (n, g) => ({ p: `${n}x${n}`, giv: g })),
     help: `<p>The numbers beside each row and above each column give the lengths of its filled runs, in order, with at least one gap between them.</p><p><b>Tap</b> to fill, tap again to cross out, again to clear. <b>Drag</b> to paint a line of cells. Clues dim when their line is right.</p>`,
     icon: `<svg viewBox="0 0 100 100">${[[1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [1, 2]].map(([x, y]) => `<rect x="${34 + x * 18}" y="${34 + y * 18}" width="16" height="16" rx="4" fill="${FILL}"/>`).join("")}<g font-size="12" font-weight="800" fill="${C.mut}" text-anchor="middle" font-family="ui-rounded,system-ui"><text x="43" y="27">1</text><text x="61" y="27">3</text><text x="79" y="27">1</text><text x="22" y="46">2</text><text x="22" y="64">3</text><text x="22" y="82">1</text></g></svg>`,
-    async generate(sz, seed) { const d = await tatham("pattern", sz.p, seed); return { w: d.w, h: d.h, clues: d.clues, s: [...d.s].map(Number) }; },
-    init(p) { return { v: new Array(p.w * p.h).fill(0) }; },
+    async generate(sz, seed) { const d = await tatham("pattern", sz.p, seed); return { w: d.w, h: d.h, clues: d.clues, s: [...d.s].map(Number), giv: pickGivens(d.w * d.h, sz.giv, seed) }; },
+    init(p) { const v = new Array(p.w * p.h).fill(0); for (const i of p.giv || []) v[i] = p.s[i] ? 1 : 2; return { v }; },
     viewBox(c) { const g = geo(c.p); return [g.left + c.p.w * CELL + 10, g.top + c.p.h * CELL + 10]; },
     draw(c) {
       const { w, h, clues } = c.p, g = geo(c.p), S2 = CELL - 2 * G, sel = c.tmp.paint;
@@ -1643,7 +1707,7 @@ if (typeof module !== "undefined") module.exports = GenCustom;
     },
     status(c) { let k = 0; for (let i = 0; i < c.p.w + c.p.h; i++) if (!lineDone(c, i)) k++; return k ? `${k} lines to go` : ""; },
     cell(c, x, y) { const g = geo(c.p), cx = Math.floor((x - g.left) / CELL), cy = Math.floor((y - g.top) / CELL); return cx < 0 || cy < 0 || cx >= c.p.w || cy >= c.p.h ? -1 : cy * c.p.w + cx; },
-    down(c, x, y) { const i = this.cell(c, x, y); if (i < 0) return; c.snap(); const val = (c.s.v[i] + 1) % 3; c.tmp.paint = { val, from: c.s.v[i], i0: i, axis: null, seen: new Set([i]) }; c.s.v[i] = val; c.render(); },
+    down(c, x, y) { const i = this.cell(c, x, y); if (i < 0 || (c.p.giv || []).includes(i)) return; c.snap(); const val = (c.s.v[i] + 1) % 3; c.tmp.paint = { val, from: c.s.v[i], i0: i, axis: null, seen: new Set([i]) }; c.s.v[i] = val; c.render(); },
     move(c, x, y) {
       const p = c.tmp.paint; if (!p) return; const i = this.cell(c, x, y); if (i < 0 || p.seen.has(i)) return;
       const w = c.p.w, x0 = p.i0 % w, y0 = (p.i0 / w) | 0, xi = i % w, yi = (i / w) | 0;
@@ -1651,7 +1715,7 @@ if (typeof module !== "undefined") module.exports = GenCustom;
       const tx = p.axis === "x" ? xi : x0, ty = p.axis === "x" ? y0 : yi;
       // fill straight line from start to current
       const sx = Math.sign(tx - x0), sy = Math.sign(ty - y0); let cx = x0, cy = y0;
-      while (cx !== tx || cy !== ty) { cx += sx; cy += sy; const j = cy * w + cx; if (!p.seen.has(j) && c.s.v[j] === p.from) { c.s.v[j] = p.val; } p.seen.add(j); }
+      while (cx !== tx || cy !== ty) { cx += sx; cy += sy; const j = cy * w + cx; if (!p.seen.has(j) && c.s.v[j] === p.from && !(c.p.giv || []).includes(j)) { c.s.v[j] = p.val; } p.seen.add(j); }
       c.render();
     },
     up(c) { if (c.tmp.paint) { c.tmp.paint = null; c.changed(); } },

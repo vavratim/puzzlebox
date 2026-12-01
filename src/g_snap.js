@@ -4,14 +4,23 @@
   const adj = (w, a, b) => { const ax = a % w, ay = (a / w) | 0, bx = b % w, by = (b / w) | 0; return Math.abs(ax - bx) + Math.abs(ay - by) === 1; };
   function nextNum(c, path) { let k = 1; for (const i of path) { const v = c.p.nums[i]; if (v !== undefined) k = v + 1; } return k; }
   registerGame({
-    id: "snap", name: "Snap", version: 2,
+    id: "snap", name: "Snap", version: 3,
     blurb: "One line through every cell, numbers in order.",
-    sizes: [{ label: "5 × 5", n: 5 }, { label: "6 × 6", n: 6 }, { label: "7 × 7", n: 7 }],
-    defaultSize: 0,
+    sizes: ladder(SZ([5, 6, 7]), [["Easy", .14], ["Medium", .06], ["Hard", 0]], (n, x) => ({ n, extra: x })),
     tools: ["clear", "undo", "hint"],
     help: `<p>Draw a single path that starts at <b>1</b>, passes through the numbers in order, and fills every cell of the grid.</p><p><b>Drag</b> from 1, or from the end of your path. Drag back over the path to undo part of it.</p>`,
     icon: `<svg viewBox="0 0 100 100"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a7cf83"/><stop offset="1" stop-color="#cdc98c"/></linearGradient></defs><path d="M30 70V30H70V54" stroke="url(#sg)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="30" cy="70" r="11" fill="${C.ink}"/><circle cx="70" cy="54" r="11" fill="${C.ink}"/><g font-size="13" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#14171d" font-family="ui-rounded,system-ui"><text x="30" y="71">1</text><text x="70" y="55">2</text></g></svg>`,
-    async generate(sz, seed) { const r = GenCustom.snap(sz.n, sz.n, makeRng(seed)); return { w: r.w, h: r.h, nums: r.nums, K: r.K, sol: r.path }; },
+    async generate(sz, seed) {
+      const rng = makeRng(seed), r = GenCustom.snap(sz.n, sz.n, rng), N = r.w * r.h;
+      let nums = r.nums, K = r.K;
+      if (sz.extra) { // easier: extra numbered checkpoints along the solution path
+        const idx = new Set(Object.keys(nums).map(c => r.path.indexOf(+c)));
+        const want = idx.size + Math.round(N * sz.extra);
+        let guard = 0; while (idx.size < want && guard++ < 500) idx.add(1 + rng.int(N - 2));
+        nums = {}; [...idx].sort((a, b) => a - b).forEach((pi, k) => nums[r.path[pi]] = k + 1); K = idx.size;
+      }
+      return { w: r.w, h: r.h, nums, K, sol: r.path };
+    },
     init() { return { path: [] }; },
     viewBox(c) { return [c.p.w * CELL + PAD * 2, c.p.h * CELL + PAD * 2]; },
     draw(c) {

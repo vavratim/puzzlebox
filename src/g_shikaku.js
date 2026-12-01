@@ -35,14 +35,13 @@
   const colourOf = (c, r) => PAL[(r.c || 0) % PAL.length];
 
   registerGame({
-    id: "shikaku", name: "Shikaku", version: 2,
+    id: "shikaku", name: "Shikaku", version: 3,
     blurb: "Split the grid into rectangles, one number each.",
-    sizes: [{ label: "5 × 5", p: "5x5" }, { label: "7 × 7", p: "7x7" }, { label: "9 × 9", p: "9x9" }, { label: "11 × 11", p: "11x11" }],
-    defaultSize: 1,
+    sizes: ladder(SZ([5, 6, 7, 8, 9, 10]), [["Easy", .3], ["Medium", .15], ["Hard", 0]], (n, g) => ({ p: `${n}x${n}`, giv: g })),
     help: `<p>Divide the grid into rectangles. Each rectangle holds exactly one number, and that number is its area.</p><p><b>Drag</b> across cells to draw a rectangle. <b>Tap</b> a rectangle to remove it.</p>`,
     icon: `<svg viewBox="0 0 100 100"><rect x="12" y="12" width="36" height="76" rx="9" fill="${PAL[2][0]}"/><rect x="52" y="12" width="36" height="44" rx="9" fill="${PAL[0][0]}"/><rect x="52" y="60" width="36" height="28" rx="9" fill="${PAL[1][0]}"/><g font-size="20" font-weight="800" fill="${C.bg}" text-anchor="middle" font-family="ui-rounded,system-ui"><text x="30" y="57">6</text><text x="70" y="41">4</text><text x="70" y="81">2</text></g></svg>`,
-    async generate(sz, seed) { const d = await tatham("rect", sz.p, seed); return { w: d.w, h: d.h, g: d.g, sol: solRects(d) }; },
-    init() { return { rects: [] }; },
+    async generate(sz, seed) { const d = await tatham("rect", sz.p, seed), sol = solRects(d); return { w: d.w, h: d.h, g: d.g, sol, giv: pickGivens(sol.length, sz.giv, seed) }; },
+    init(p) { return { rects: (p.giv || []).map(k => ({ x: p.sol[k].x, y: p.sol[k].y, w: p.sol[k].w, h: p.sol[k].h, fixed: 1 })) }; },
     viewBox(c) { return [c.p.w * CELL + PAD * 2, c.p.h * CELL + PAD * 2]; },
     draw(c) {
       const { w, h, g } = c.p;
@@ -54,7 +53,7 @@
       for (const r of c.s.rects) {
         const ok = valid(c, r), [f, rim] = colourOf(c, r);
         const x = r.x * CELL + GAP, y = r.y * CELL + GAP, W = r.w * CELL - 2 * GAP, H = r.h * CELL - 2 * GAP;
-        if (ok) s += S.rect(x, y, W, H, 18, rim) + S.rect(x, y, W, H - 7, 18, f);
+        if (ok) s += S.rect(x, y, W, H, 18, rim) + S.rect(x, y, W, H - 7, 18, f) + (r.fixed ? S.circ(x + 16, y + 16, 5, "rgba(20,23,29,.35)") : "");
         else s += S.rect(x, y, W, H, 18, f, 'opacity=".5"');
       }
       for (let i = 0; i < w * h; i++) if (g[i]) {
@@ -84,10 +83,12 @@
       const r = d.rect;
       if (!d.moved) {
         const hit = c.s.rects.findIndex(q => inR(q, r.x, r.y));
+        if (hit >= 0 && c.s.rects[hit].fixed) { c.render(); return; }
         if (hit >= 0) { c.snap(); c.s.rects.splice(hit, 1); c.changed(); return; }
         if (c.p.g[r.y * c.p.w + r.x] === 1) { c.snap(); c.s.rects.push(r); c.changed(); return; }
         c.render(); return;
       }
+      if (c.s.rects.some(q => q.fixed && overlap(q, r))) { c.render(); return; }
       c.snap();
       c.s.rects = c.s.rects.filter(q => !overlap(q, r));
       c.s.rects.push(r);

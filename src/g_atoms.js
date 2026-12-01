@@ -34,10 +34,9 @@
   const px = v => PAD + v * CELL + 50;
 
   registerGame({
-    id: "atoms", name: "Atoms", version: 2,
+    id: "atoms", name: "Atoms", version: 3,
     blurb: "Bond every atom with the number of links it shows.",
-    sizes: [{ label: "Small · easy", p: "7x7i30e10m2d0" }, { label: "Medium", p: "8x8i30e10m2d1" }, { label: "Large · hard", p: "10x10i30e10m2d2" }],
-    defaultSize: 0,
+    sizes: ladder(SZ([6, 7, 8, 9, 10]), TIER3, (n, d) => ({ p: `${n}x${n}i30e10m2d${d}` })),
     help: `<p>Connect the atoms with straight bonds so each atom has as many bonds as its number. Up to two bonds can join the same pair. Bonds can't cross, and all atoms must end up in one connected group.</p><p><b>Drag</b> from one atom toward another to add a bond. A third drag removes them. <b>Tap</b> a bond to remove one.</p>`,
     icon: `<svg viewBox="0 0 100 100"><path d="M26 30H74" stroke="${C.ink}" stroke-width="5"/><path d="M22 34V72M30 34V72" stroke="${C.ink}" stroke-width="5"/><circle cx="26" cy="28" r="14" fill="${C.ink}"/><circle cx="74" cy="28" r="14" fill="${C.bg}" stroke="${C.ink}" stroke-width="4"/><circle cx="26" cy="74" r="14" fill="${C.ink}"/><g font-size="16" font-weight="800" text-anchor="middle" dominant-baseline="central" font-family="ui-rounded,system-ui"><text x="26" y="29" fill="${C.bg}">3</text><text x="74" y="29" fill="${C.ink}">2</text><text x="26" y="75" fill="${C.bg}">2</text></g></svg>`,
     async generate(sz, seed) { return prep(await tatham("bridges", sz.p, seed)); },

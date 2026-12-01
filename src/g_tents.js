@@ -15,10 +15,9 @@
     return { bad, cnt };
   }
   registerGame({
-    id: "tents", name: "Tents", version: 1,
+    id: "tents", name: "Tents", version: 2,
     blurb: "Pitch one tent beside every tree.",
-    sizes: [{ label: "6 × 6", p: "6x6de" }, { label: "8 × 8", p: "8x8de" }, { label: "10 × 10 · tricky", p: "10x10dt" }, { label: "12 × 12 · tricky", p: "12x12dt" }],
-    defaultSize: 1,
+    sizes: ladder(SZ([6, 7, 8, 10, 12]), [["Easy", "e"], ["Hard", "t"]], (n, d) => ({ p: `${n}x${n}d${d}` })),
     help: `<p>Every tree gets its own tent, directly above, below, left or right of it.</p><p>Tents never touch each other, not even diagonally. The numbers count the tents in each row and column.</p><p><b>Tap</b> to cycle tent → grass → empty. <b>Drag</b> to lay grass on several cells.</p>`,
     icon: `<svg viewBox="0 0 100 100"><rect x="12" y="12" width="76" height="76" rx="12" fill="#2a3a30"/><g transform="translate(34 50) scale(.55)">${TREE(0, 0)}</g><g transform="translate(68 52) scale(.55)">${TENT(0, 0)}</g></svg>`,
     async generate(sz, seed) { const d = await tatham("tents", sz.p, seed); return { w: d.w, h: d.h, g: [...d.g].map(Number), n: d.n, s: [...d.s].map(Number) }; },
