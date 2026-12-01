@@ -24,7 +24,7 @@ const store = {
 };
 
 const GAMES = [];
-const WINS_TO_ADVANCE = 3;
+const PROMPT_EVERY = 25; // ask to move up after this many clean solves at a level
 /* Level ladders: each size runs through its tiers (easy -> hard) before the next size starts. */
 function ladder(sizes, tiers, mk) { const out = []; for (const s of sizes) for (const t of tiers) out.push(Object.assign({ label: `${s[0]} · ${t[0]}` }, mk(s[1], t[1]))); return out; }
 const SZ = ns => ns.map(n => [`${n} × ${n}`, n]);
@@ -129,10 +129,9 @@ const App = {
 
   levels() {
     const { g, size } = this.ctx, pr = prog.get(g.id), L = g.sizes.length;
-    const dots = size === pr.top && !(pr.top === L - 1 && pr.wins >= WINS_TO_ADVANCE)
-      ? ` · <span class="dots">${[...Array(WINS_TO_ADVANCE)].map((_, k) => `<i class="${k < pr.wins ? "on" : ""}"></i>`).join("")}</span>`
-      : size < pr.top ? " · replay" : " · mastered";
-    $("#sub").innerHTML = `Level ${size + 1} of ${L} · ${g.sizes[size].label}${dots}`;
+    const tail = size === pr.top ? ` · ${pr.wins} clean` : " · replay";
+    $("#sub").innerHTML = `Level ${size + 1} of ${L} · ${g.sizes[size].label}${tail}`;
+    const up = $("#upbtn"); if (up) up.hidden = pr.top >= L - 1;
     $("#sizes").innerHTML = g.sizes.map((s, i) => i <= pr.top
       ? `<button class="row size${i === size ? " sel" : ""}" data-size="${i}"><span class="tick">✓</span><span class="lvn">${i + 1}</span>${s.label}</button>`
       : `<div class="row locked"><span class="tick"></span><span class="lvn">${i + 1}</span>${s.label}<span class="lk">Locked</span></div>`).join("");
@@ -140,14 +139,18 @@ const App = {
 
   recordWin(c) {
     const pr = prog.get(c.g.id), L = c.g.sizes.length;
-    c.levelUp = false; c.counted = false;
+    c.offerUp = false; c.counted = false;
     if (c.hints === 0 && c.size === pr.top) {
       c.counted = true;
       pr.wins++;
-      if (pr.wins >= WINS_TO_ADVANCE && pr.top < L - 1) { pr.top++; pr.wins = 0; c.levelUp = true; }
-      else if (pr.wins > WINS_TO_ADVANCE) pr.wins = WINS_TO_ADVANCE;
+      if (pr.wins % PROMPT_EVERY === 0 && pr.top < L - 1) c.offerUp = true;
       prog.set(c.g.id, pr);
     }
+  },
+  moveUp() {
+    const g = this.ctx.g, pr = prog.get(g.id);
+    if (pr.top < g.sizes.length - 1) { pr.top++; pr.wins = 0; prog.set(g.id, pr); }
+    this.newPuzzle(pr.top);
   },
 
   layout() {
@@ -210,17 +213,25 @@ const App = {
     const c = this.ctx;
     const pr = prog.get(c.g.id), L = c.g.sizes.length;
     const how = c.hints >= 99 ? "solution shown" : c.hints ? `${c.hints} hint${c.hints > 1 ? "s" : ""}` : "";
-    let note;
-    if (c.levelUp) note = `Level ${pr.top + 1} unlocked: ${c.g.sizes[pr.top].label}`;
-    else if (c.hints && c.size === pr.top) note = `${how} · solve without hints to count toward the next level`;
-    else if (c.counted && pr.top === L - 1 && pr.wins >= WINS_TO_ADVANCE) note = `${this.fmt(c.elapsed)} · top level mastered`;
-    else if (c.counted) note = `${this.fmt(c.elapsed)} · ${WINS_TO_ADVANCE - pr.wins} more to level ${pr.top + 2}`;
-    else note = `${this.fmt(c.elapsed)}${how ? " · " + how : ""}`;
-    $("#ovtitle").textContent = c.levelUp ? "Level up" : "Solved";
-    $("#ovtext").textContent = note;
-    const nextSize = c.levelUp ? pr.top : c.size;
-    $("#ovmain").textContent = c.levelUp ? "Next level" : "Next puzzle";
-    $("#ovmain").onclick = () => { $("#overlay").classList.remove("open"); this.newPuzzle(nextSize); };
+    const close = $("#ovclose");
+    close.textContent = "View board"; close.onclick = null;
+    if (c.offerUp && !quiet) {
+      $("#ovtitle").textContent = `${pr.wins} clean solves`;
+      $("#ovtext").textContent = `Ready for level ${pr.top + 2}: ${c.g.sizes[pr.top + 1].label}?`;
+      $("#ovmain").textContent = "Move up";
+      $("#ovmain").onclick = () => { $("#overlay").classList.remove("open"); this.moveUp(); };
+      close.textContent = "Stay here";
+      close.onclick = () => this.newPuzzle(c.size);
+    } else {
+      let note = this.fmt(c.elapsed);
+      if (c.hints && c.size === pr.top) note += ` · ${how} · doesn't count toward your clean solves`;
+      else if (c.counted) note += ` · ${pr.wins} clean at this level`;
+      else if (how) note += " · " + how;
+      $("#ovtitle").textContent = "Solved";
+      $("#ovtext").textContent = note;
+      $("#ovmain").textContent = "Next puzzle";
+      $("#ovmain").onclick = () => { $("#overlay").classList.remove("open"); this.newPuzzle(c.size); };
+    }
     $("#overlay").classList.add("open");
     if (quiet) $("#overlay").classList.add("open");
   },
@@ -274,7 +285,7 @@ const App = {
 
   init() {
     document.addEventListener("click", e => {
-      const t = e.target.closest("[data-id],[data-tool],[data-size],#back,#helpbtn,#gear,#newbtn,#solvebtn,#resetbtn,#sheet,[data-close],#ovclose");
+      const t = e.target.closest("[data-id],[data-tool],[data-size],#back,#helpbtn,#gear,#newbtn,#solvebtn,#resetbtn,#upbtn,#sheet,[data-close],#ovclose");
       if (!t) return;
       if (t.dataset.id) { history.pushState({ g: t.dataset.id }, ""); this.open(t.dataset.id); return; }
       if (t.dataset.tool) { this.tool(t.dataset.tool); return; }
@@ -284,6 +295,7 @@ const App = {
       if (t.id === "gear") { this.sheet("set"); return; }
       if (t.id === "newbtn") { $("#sheet").classList.remove("open"); this.newPuzzle(this.ctx.size); return; }
       if (t.id === "solvebtn") { $("#sheet").classList.remove("open"); const c = this.ctx; if (c && !c.solved) { c.snap(); let k = 0; while (!c.solved && c.g.hint(c) && k++ < 2000) { if (c.g.solved(c)) break; } c.hints = 99; this.changed(); } return; }
+      if (t.id === "upbtn") { $("#sheet").classList.remove("open"); this.moveUp(); return; }
       if (t.id === "resetbtn") { const g = this.ctx.g; prog.set(g.id, { top: 0, wins: 0 }); $("#sheet").classList.remove("open"); this.newPuzzle(0); return; }
       if (t.id === "ovclose") { $("#overlay").classList.remove("open"); return; }
       if (t.id === "sheet" && e.target === t || t.hasAttribute("data-close")) { $("#sheet").classList.remove("open"); return; }
