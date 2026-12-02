@@ -1548,7 +1548,7 @@ if (typeof module !== "undefined") module.exports = GenCustom;
   const core = (p, k) => { const [dx, dy] = p.dots[k], xs = dx % 2 ? [(dx - 1) / 2] : [dx / 2 - 1, dx / 2], ys = dy % 2 ? [(dy - 1) / 2] : [dy / 2 - 1, dy / 2], out = []; for (const x of xs) for (const y of ys) if (x >= 0 && y >= 0 && x < p.w && y < p.h) out.push(y * p.w + x); return out; };
 
   registerGame({
-    id: "galaxies", name: "Galaxies", version: 2,
+    id: "galaxies", name: "Galaxies", version: 3,
     blurb: "Carve symmetric galaxies around every star.",
     sizes: ladder(SZ([5, 6, 7, 8, 9]), [["Easy", "n"], ["Hard", "u"]], (n, d) => ({ p: `${n}x${n}d${d}` })),
     help: `<p>Divide the grid into galaxies. Each galaxy has exactly one star, and it looks the same when spun 180° around that star.</p><p><b>Drag</b> out from a star to paint its galaxy. The mirror cell fills in for you. <b>Tap</b> a painted cell to clear it.</p>`,
@@ -1580,15 +1580,23 @@ if (typeof module !== "undefined") module.exports = GenCustom;
     status(c) { const e = c.s.a.filter(v => v < 0).length; return e ? `${e} cells unclaimed` : ""; },
     cell(c, x, y) { const cx = Math.floor((x - PAD) / CELL), cy = Math.floor((y - PAD) / CELL); return cx < 0 || cy < 0 || cx >= c.p.w || cy >= c.p.h ? -1 : cy * c.p.w + cx; },
     dot(c, x, y) { let best = -1, bd = 34; c.p.dots.forEach(([dx, dy], k) => { const d = Math.hypot(PAD + dx / 2 * CELL - x, PAD + dy / 2 * CELL - y); if (d < bd) { bd = d; best = k; } }); return best; },
+    // Cells always change in mirror pairs, so every galaxy stays symmetric around its star.
+    clearPair(c, j) {
+      const p = c.p, a = c.s.a, old = a[j];
+      if (old < 0 || core(p, old).includes(j)) return;
+      const m = mirror(p, old, j);
+      a[j] = -1;
+      if (m >= 0 && a[m] === old && !core(p, old).includes(m)) a[m] = -1;
+    },
     assign(c, i, k) {
-      const p = c.p, m = k >= 0 ? mirror(p, k, i) : -1;
-      if (k >= 0 && m < 0) return false;
-      const set = (j, v) => { if (core(p, c.s.a[j]).includes(j) && c.s.a[j] !== v && c.s.a[j] >= 0) return; c.s.a[j] = v; };
-      if (k < 0) { const old = c.s.a[i]; if (old < 0 || core(p, old).includes(i)) return false; const mm = mirror(p, old, i); set(i, -1); if (mm >= 0 && c.s.a[mm] === old && !core(p, old).includes(mm)) c.s.a[mm] = -1; return true; }
-      // clear old pair if the cell belonged to another galaxy
-      const old = c.s.a[i]; if (old >= 0 && old !== k) { if (core(p, old).includes(i)) return false; const om = mirror(p, old, i); if (om >= 0 && c.s.a[om] === old && !core(p, old).includes(om)) c.s.a[om] = -1; }
-      const oldm = c.s.a[m]; if (oldm >= 0 && oldm !== k) { if (core(p, oldm).includes(m)) return false; const om = mirror(p, oldm, m); if (om >= 0 && c.s.a[om] === oldm && !core(p, oldm).includes(om)) c.s.a[om] = -1; }
-      c.s.a[i] = k; c.s.a[m] = k; return true;
+      const p = c.p, a = c.s.a;
+      if (k < 0) { if (a[i] < 0 || core(p, a[i]).includes(i)) return false; this.clearPair(c, i); return true; }
+      const m = mirror(p, k, i);
+      if (m < 0) return false;
+      for (const j of [i, m]) if (a[j] >= 0 && a[j] !== k && core(p, a[j]).includes(j)) return false; // can't take another star's own cells
+      for (const j of [i, m]) if (a[j] >= 0 && a[j] !== k) this.clearPair(c, j);
+      a[i] = k; a[m] = k;
+      return true;
     },
     down(c, x, y) {
       const k = this.dot(c, x, y), i = this.cell(c, x, y);
@@ -1608,13 +1616,27 @@ if (typeof module !== "undefined") module.exports = GenCustom;
       else if (!p.moved) { c.hist.pop(); c.render(); return; }
       c.changed();
     },
-    solved(c) { return c.p.s.every((k, i) => k === c.s.a[i]); },
+    solved(c) {
+      const p = c.p, a = c.s.a;
+      if (a.some(v => v < 0)) return false;
+      for (let k = 0; k < p.dots.length; k++) {
+        const cells = a.map((v, i) => v === k ? i : -1).filter(i => i >= 0);
+        if (!cells.length || !core(p, k).every(i => a[i] === k)) return false;
+        if (!cells.every(i => a[mirror(p, k, i)] === k)) return false;
+        const seen = new Set([cells[0]]), st = [cells[0]];
+        while (st.length) { const i = st.pop(), x = i % p.w, y = (i / p.w) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= p.w || ny >= p.h) continue; const j = ny * p.w + nx; if (a[j] === k && !seen.has(j)) { seen.add(j); st.push(j); } } }
+        if (seen.size !== cells.length) return false;
+      }
+      return true;
+    },
     hint(c) {
       const { s } = c.p, a = c.s.a;
       let i = a.findIndex((k, j) => k >= 0 && k !== s[j]);
       if (i < 0) i = a.findIndex(k => k < 0);
       if (i < 0) return false;
-      c.snap(); const k = s[i], m = mirror(c.p, k, i); a[i] = k; if (m >= 0) a[m] = k; return true;
+      c.snap();
+      if (s[i] >= 0) this.assign(c, i, s[i]); else this.assign(c, i, -1);
+      return true;
     },
   });
 })();
