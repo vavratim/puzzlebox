@@ -40,6 +40,8 @@ man_uri = "data:application/manifest+json;base64," + base64.b64encode(json.dumps
 app = "\n".join(open(f"{ROOT}/src/{f}").read() for f in ORDER)
 pbgen = open("/home/claude/gen/pbgen.js").read()
 shell = open(f"{ROOT}/src/shell.html").read()
+VERSION = re.search(r"puzzlebox-v(\d+)", open("/home/claude/puzzlebox/sw.js").read()).group(1)
+shell = shell.replace("%%VERSION%%", VERSION)
 html = (shell.replace("%%ICON%%", icon).replace("%%MANIFEST%%", "manifest.json")
              .replace("%%PBGEN%%", esc(pbgen)).replace("%%APP%%", esc(app)))
 open(OUT, "w").write(html)
